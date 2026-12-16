@@ -6,7 +6,7 @@ Change Guard is an independent open-source developer tool designed to identify p
 
 ## Status
 
-Early development. The bundle boots in a Symfony kernel and can capture a route snapshot as a service (see [Route snapshot](#route-snapshot)). No release exists yet; the snapshot and check commands are not implemented, and snapshots cannot be compared yet.
+Early development. The bundle boots in a Symfony kernel; it can capture a route snapshot (see [Route snapshot](#route-snapshot)) and compare a baseline snapshot with the current one (see [Route comparison](#route-comparison)) as services. No release exists yet; the snapshot and check commands are not implemented.
 
 ## v0.1 scope
 
@@ -96,15 +96,53 @@ Example for one route with an alias:
 Format (`change-guard.routes`, version `1`):
 
 - `routes` is keyed by route name, sorted byte-wise. Each route records only its path, HTTP methods and controller.
-- `methods` is `{"restricted": false}` for a route that accepts any method; otherwise `allowed` lists the declared methods upper-cased, deduplicated and sorted. HEAD is not added to GET routes.
+- `methods` is `{"restricted": false}` for a route that accepts any method; otherwise `allowed` lists the declared methods upper-cased, deduplicated and sorted. HEAD is not added to GET routes; the comparator accounts for it (see [GET and HEAD](#get-and-head)).
 - `controller` is `known` with a normalized identifier (`Class::method`, `Class`, `service.id::method` or `service.id`, without a leading backslash), `absent` when the route has no `_controller`, or `unsupported` with only the value's kind (`closure`, `object`, `array`, `scalar` or `string` for a malformed string), never the value itself.
-- `aliases` is keyed by alias name, sorted byte-wise, with the target name and whether a route with that name is registered. Alias chains are not resolved.
+- `aliases` is keyed by alias name, sorted byte-wise, with the target name and whether a route with that name is registered. Aliases are recorded as declared: an alias to another alias has `target_registered: false`, and the comparator resolves chains (see [Aliases](#aliases)).
 - `precedence` lists route names in matching order (registration order adjusted by route priority).
 - `not_captured` lists the route fields the snapshot never records: route defaults other than the controller, requirements, options, host, schemes and condition are never read, so they are not exported.
 
 The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same routes give the same bytes.
 
-**Confidentiality.** The allowlist limits which fields are exported; it is not a secret scanner. Every captured field (route and alias names, paths, alias targets and controller identifiers) is written as declared and may contain internal or sensitive information, such as admin or debug endpoints, internal identifiers, or a literal value shaped like a class or service identifier. Treat snapshots as internal documents and review them before sharing or committing them.
+**Confidentiality.** The allowlist limits which fields are exported; it is not a secret scanner. Every captured field (route and alias names, paths, alias targets and controller identifiers) is normalized where applicable (methods upper-cased, controller identifiers without a leading backslash) but otherwise recorded as declared, and may contain internal or sensitive information, such as admin or debug endpoints, internal identifiers, or a literal value shaped like a class or service identifier. Treat snapshots as internal documents and review them before sharing or committing them.
+
+## Route comparison
+
+`RouteSnapshotJsonDecoder::decode()` reads a baseline snapshot and `RouteSnapshotComparator::compare()` compares it with the current snapshot. Both are private services in the bundle; the check command will use them. The result is a `RouteComparisonReport` (namespace `ChangeGuard\Routing\Comparison`) with findings, notices and the limits of the comparison.
+
+**Strict baseline.** The decoder accepts only format `change-guard.routes` version `1` (an integer) with exactly the shape the encoder writes. A missing or unexpected field, a wrong type, a JSON list where an object is expected, a `not_captured` list other than version 1's, a method list that is empty, not upper-cased, unsorted or duplicated, an unknown controller status or unsupported kind, an unsafe controller identifier, a name recorded as both a route and an alias, a `target_registered` that disagrees with the routes, or a precedence list that is not exactly the route names is refused with an `InvalidRouteSnapshotException`. Its message names the offending location (such as `routes.product_show.methods.allowed`) and the reason, never the value. No comparison runs on a refused baseline.
+
+| Rule | Severity | Reported when |
+| --- | --- | --- |
+| `ROUTE_001` | INFO | A route name that is neither a route nor an alias in the baseline appears as a route. |
+| `ROUTE_002` | BREAKING | A baseline name, route or alias, that resolved to a route no longer resolves to any route. |
+| `ROUTE_003` | WARNING | The path a name resolves to changed. |
+| `ROUTE_004` | BREAKING | An HTTP method accepted in the baseline is no longer accepted, one finding per method; a route that accepted any method and becomes restricted gives one finding. |
+| `ROUTE_005` | WARNING | A known controller identifier changed to another identifier or disappeared. |
+
+Added aliases, added methods, a route that becomes unrestricted and a controller that becomes known give no finding. Findings and notices are sorted by name (byte order), then rule or code, then detail, so the same two snapshots always give the same report whatever the order of their entries. Numeric names such as `0` compare as names.
+
+### Aliases
+
+A name resolves by following alias targets until a route is reached; a missing target or a cycle makes it unresolvable. `target_registered: false` alone never gives a finding. A name that still resolves keeps name compatibility, even when it moved from route to alias or its alias now points to another route: the baseline and current target routes are then compared for `ROUTE_003` to `ROUTE_005`. Each pair of target routes is compared once: under the route's own name when it is still the same route, otherwise under a name that was a route in the baseline, otherwise under the first alias name in byte order.
+
+### GET and HEAD
+
+Methods follow the semantics of Symfony's default URL matchers: a route that accepts GET also accepts HEAD. Dropping HEAD while GET stays is not a removal; dropping GET while HEAD stays removes GET. An unrestricted route accepts every method; method order and case never matter.
+
+### Notices
+
+Changes the comparator cannot verify are reported as notices, never treated as compatible:
+
+| Code | Reported when |
+| --- | --- |
+| `BASELINE_ALIAS_UNRESOLVED` | A baseline alias does not resolve in the baseline itself; it is not compared. |
+| `CURRENT_ALIAS_UNRESOLVED` | A name is an alias in the current snapshot but does not resolve (alongside its `ROUTE_002`). |
+| `CONTROLLER_UNVERIFIABLE` | A controller is recorded as `unsupported` on either side. |
+
+### Known limits
+
+Listed by `RouteComparisonReport::limitations()`: route precedence and shadowing, host, schemes, requirements, condition, defaults and options are not compared; GET/HEAD handling assumes Symfony's default matchers, so a custom matcher may differ; findings describe changes between recorded route contracts, not runtime or matching equivalence.
 
 See the [v0.1 specification](docs/mvp.md) and [contribution guide](CONTRIBUTING.md).
 

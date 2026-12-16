@@ -6,8 +6,11 @@ namespace ChangeGuard\Tests\Functional;
 
 use ChangeGuard\ChangeGuardBundle;
 use ChangeGuard\Tests\Fixtures\TestKernel;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+// Booting compiles the bundle's service definitions without instantiating them: only the bundle's own code runs.
+#[CoversClass(ChangeGuardBundle::class)]
 final class BundleBootTest extends TestCase
 {
     /** @var list<TestKernel> */

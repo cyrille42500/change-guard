@@ -4,14 +4,30 @@ declare(strict_types=1);
 
 namespace ChangeGuard\Tests\Functional;
 
+use ChangeGuard\ChangeGuardBundle;
+use ChangeGuard\Routing\Snapshot\AliasEntry;
+use ChangeGuard\Routing\Snapshot\ControllerReference;
+use ChangeGuard\Routing\Snapshot\HttpMethods;
+use ChangeGuard\Routing\Snapshot\RouteEntry;
+use ChangeGuard\Routing\Snapshot\RouteSnapshot;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
+use ChangeGuard\Routing\Snapshot\RouteSnapshotFactory;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
 use ChangeGuard\Tests\Fixtures\FixtureController;
 use ChangeGuard\Tests\Fixtures\TestKernel;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(RouteSnapshotCollector::class)]
+#[UsesClass(ChangeGuardBundle::class)]
+#[UsesClass(RouteSnapshotFactory::class)]
+#[UsesClass(RouteSnapshotJsonEncoder::class)]
+#[UsesClass(RouteSnapshot::class)]
+#[UsesClass(RouteEntry::class)]
+#[UsesClass(AliasEntry::class)]
+#[UsesClass(HttpMethods::class)]
+#[UsesClass(ControllerReference::class)]
 final class RouteSnapshotCaptureTest extends TestCase
 {
     /** @var list<TestKernel> */
