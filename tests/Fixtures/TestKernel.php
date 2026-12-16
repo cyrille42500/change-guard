@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace ChangeGuard\Tests\Fixtures;
 
 use ChangeGuard\ChangeGuardBundle;
+use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
+use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
+use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
 final class TestKernel extends Kernel
 {
@@ -67,5 +70,26 @@ final class TestKernel extends Kernel
             'test' => true,
             'secret' => 'change-guard-test',
         ]);
+
+        // Test-only public aliases: they keep the bundle's private services and let tests fetch them.
+        $services = $container->services();
+        $services->alias('test.change_guard.route_snapshot_collector', RouteSnapshotCollector::class)->public();
+        $services->alias('test.change_guard.route_snapshot_json_encoder', RouteSnapshotJsonEncoder::class)->public();
+    }
+
+    protected function configureRoutes(RoutingConfigurator $routes): void
+    {
+        $routes->add('fixture_show', '/fixture/{id}')
+            ->controller([FixtureController::class, 'show'])
+            ->methods(['GET'])
+            ->requirements(['id' => '\d+|FIXTURE-REQUIREMENT-SECRET']);
+        $routes->add('fixture_invoke', '/fixture')
+            ->controller(FixtureController::class);
+        $routes->add('fixture_submit', '/fixture/submit')
+            ->controller(FixtureController::class.'::show')
+            ->methods(['post', 'PUT', 'put'])
+            ->defaults(['api_key' => 'FIXTURE-DEFAULT-SECRET'])
+            ->options(['token' => 'FIXTURE-OPTION-SECRET']);
+        $routes->alias('fixture_legacy', 'fixture_show');
     }
 }
