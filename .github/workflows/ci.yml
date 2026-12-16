@@ -28,7 +28,7 @@ jobs:
           # Dependency floors of both Symfony majors; Symfony 8.0 is no longer maintained and is tested only here.
           - { php: '8.4', symfony: '7.4.*', dependencies: lowest }
           - { php: '8.4', symfony: '8.0.*', dependencies: lowest }
-          # Maintained intermediate Symfony line.
+          # Intermediate Symfony 8.x line.
           - { php: '8.6', symfony: '8.1.*', dependencies: highest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

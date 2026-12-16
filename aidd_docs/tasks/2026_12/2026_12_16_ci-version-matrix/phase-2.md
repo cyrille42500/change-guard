@@ -18,7 +18,7 @@ status: done
 | ------------ | ----------------------- | -------------------- | ------------------------------- |
 | Setup        | phase 1 matrix merged in the branch | workflow lists 9 jobs | system |
 | Happy path   | compare README table with the workflow matrix | each README row maps to a job and each job to a row | cli |
-| Edge case    | look for an unverified pair in README or INSTALL | none advertised; limits section names Symfony 8.0 end of life, lowest-job advisories and PHP 8.4 not replayable locally | cli |
+| Edge case    | look for an unverified pair in README or INSTALL | none advertised; limits section names Symfony 8.0 end of life, lowest-job advisories and the PHPUnit range (local replay limits stay in run.md, not in user docs) | cli |
 
 ## Tasks to do
 

@@ -44,7 +44,7 @@ Known compatibility limits:
 
 - Symfony 8.0 is tested only at its dependency floor (8.0.0): the line is no longer maintained, so no highest job covers its later releases.
 - The lowest jobs check compatibility only: their dependency sets may contain releases with known security advisories, which they report without failing. Security is checked by the blocking `composer audit` of the highest jobs.
-- Every runtime uses PHPUnit 13.5, which supports PHP 8.4.1 and newer.
+- PHPUnit `^13.5` (PHP 8.4.1 and newer) runs on every runtime; no per-runtime PHPUnit version is needed.
 
 The initial version does not analyze security policies, route matching equivalence, OpenAPI schemas, Messenger contracts or runtime behavior. It performs local analysis without a network service or AI dependency.
 
