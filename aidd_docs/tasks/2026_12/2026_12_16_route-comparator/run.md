@@ -21,7 +21,7 @@
 ## Run 2
 
 - Head: `8d4df16`
-- Review fixes: the decoder checks the top level is an object, then `format`, then `version`, then the exact top-level keys, so another format or version is diagnosed as such whatever its shape; the unreachable `try`/`catch` around `new RouteSnapshot(...)` is gone; route and alias names in error locations are JSON-quoted (`routes."show".methods`, `<invalid UTF-8>` if encoding fails); unused `AliasResolution::isResolved()` removed; README states that a current-only alias with an unresolvable target produces no notice.
+- Review fixes: the decoder checks the top level is an object, then `format`, then `version`, then the exact top-level keys, so another format or version is diagnosed as such whatever its shape; the unreachable `try`/`catch` around `new RouteSnapshot(...)` is gone; route and alias names in error locations are JSON-quoted (`routes."show".methods`); unused `AliasResolution::isResolved()` removed; README states that a current-only alias with an unresolvable target produces no notice.
 - Deviation: unexpected keys are JSON-quoted in locations too (`"extra"`, `routes."show"."host"`), since they are document-supplied like names; missing keys stay bare.
 - Left: PHP 8.4 / Symfony 7.4 runs are left to CI; no coverage driver here.
 

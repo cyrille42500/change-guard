@@ -192,11 +192,8 @@ final class RouteSnapshotJsonDecoder
      */
     private static function segment(string $key): string
     {
-        try {
-            return json_encode($key, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return '<invalid UTF-8>';
-        }
+        // Keys come from json_decode(), so they are valid UTF-8 and always encode.
+        return json_encode($key, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
     }
 
     private static function string(mixed $value, string $location): string

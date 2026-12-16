@@ -89,7 +89,7 @@ final class RouteSnapshotJsonDecoderTest extends TestCase
             self::fail('The malformed snapshot must be refused.');
         } catch (InvalidRouteSnapshotException $exception) {
             self::assertSame($location, $exception->location());
-            self::assertStringContainsString('"'.$location.'"', $exception->getMessage());
+            self::assertStringContainsString(' at '.$location.': ', $exception->getMessage());
             self::assertStringNotContainsString('SECRET', $exception->getMessage());
         }
     }
@@ -193,7 +193,7 @@ final class RouteSnapshotJsonDecoderTest extends TestCase
                 self::fail('The malformed snapshot must be refused.');
             } catch (InvalidRouteSnapshotException $exception) {
                 self::assertSame($location, $exception->location());
-                self::assertSame(\sprintf('Invalid route snapshot at "%s": must be a string.', $location), $exception->getMessage());
+                self::assertSame(\sprintf('Invalid route snapshot at %s: must be a string.', $location), $exception->getMessage());
                 self::assertStringNotContainsString("\n", $exception->getMessage());
             }
         }

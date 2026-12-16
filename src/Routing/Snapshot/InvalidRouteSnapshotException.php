@@ -16,7 +16,7 @@ final class InvalidRouteSnapshotException extends \RuntimeException
         private readonly string $reason,
         ?\Throwable $previous = null,
     ) {
-        parent::__construct(\sprintf('Invalid route snapshot at "%s": %s.', $location, $reason), 0, $previous);
+        parent::__construct(\sprintf('Invalid route snapshot at %s: %s.', $location, $reason), 0, $previous);
     }
 
     /**
