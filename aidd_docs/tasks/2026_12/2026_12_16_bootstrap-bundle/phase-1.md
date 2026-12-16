@@ -1,5 +1,5 @@
 ---
-status: implemented
+status: done
 ---
 
 # Instruction: Package and bundle boot
