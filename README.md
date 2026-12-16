@@ -6,7 +6,7 @@ Change Guard is an independent open-source developer tool designed to identify p
 
 ## Status
 
-Early development. No installable release or implemented commands yet.
+Early development. The bundle package boots in a Symfony kernel; no release or route commands are implemented yet.
 
 ## v0.1 scope
 
@@ -23,6 +23,15 @@ php bin/console change-guard:check baseline.json
 ```
 
 Target compatibility: PHP 8.4–8.6, Symfony 7.4 LTS and 8.2; support for intermediate Symfony 8.x versions will be verified separately. Development targets PHP 8.6 and Symfony 8.2.
+
+Tested combinations, each verified by a job of the [CI matrix](.github/workflows/ci.yml) (tests and static analysis):
+
+| PHP | Symfony | Dependencies |
+| --- | --- | --- |
+| 8.4 | 7.4.* | lowest and highest |
+| 8.6 | 8.2.* | highest |
+
+Other combinations allowed by `composer.json` are not verified.
 
 The initial version does not analyze security policies, route matching equivalence, OpenAPI schemas, Messenger contracts or runtime behavior. It performs local analysis without a network service or AI dependency.
 
