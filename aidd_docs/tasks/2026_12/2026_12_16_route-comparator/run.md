@@ -27,6 +27,13 @@
 
 | Task | Validation | Result |
 | ---- | ---------- | ------ |
-| Format and version first | Version 2 with an extra and with a missing top-level key, `{"format":"other"}`, `{"version":1}`, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | refused at `version`, `version`, `format`, `format` |
-| Quoted names | Route and alias names with a quote, newline and tab; unknown top-level key with a quote and newline, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | location and message escaped, no raw newline |
-| Checks | `composer validate --strict`, `cs:check`, `phpstan`, `test`, `check` on PHP 8.6 (assert Round 2) | exit 0, 173 tests OK, PHPStan no errors |
+| 1.1 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotTest`) | green |
+| 1.2 | Locations JSON-quote names and unexpected keys; outer quotes dropped from the message (`686d33c`); route and alias names with a quote, newline and tab, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | message on one line, escaped, no value leaked |
+| 1.3 | `format` then `version` checked before the key set; version 2 with an extra and with a missing top-level key, `{"format":"other"}`, `{"version":1}`; unreachable `try`/`catch` and encoding fallback removed, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | refused at `version`, `version`, `format`, `format` |
+| 2.1 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotComparatorTest`) | green |
+| 2.2 | Unused `AliasResolution::isResolved()` removed, `vendor/bin/phpunit` (`AliasResolverTest`) | green |
+| 2.3 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotComparatorTest`) | green |
+| 3.1 | Unchanged; `vendor/bin/phpunit` (`BundleBootTest`, `RouteSnapshotComparisonTest`) | green |
+| 3.2 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotComparisonTest`) | green |
+| 3.3 | README strict-baseline paragraph (quoted locations, format and version first) and known limit on current-only aliases read against the code | matches |
+| 3.4 | `composer validate --strict`, `cs:check`, `phpstan`, `test` on PHP 8.6 / Symfony 8.2 at `686d33c`; Symfony 7.4 left to CI for this run | exit 0, 173 tests OK, PHPStan no errors |
