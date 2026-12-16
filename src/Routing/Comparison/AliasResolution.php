@@ -31,9 +31,4 @@ final readonly class AliasResolution
     {
         return new self(null, $reason);
     }
-
-    public function isResolved(): bool
-    {
-        return null !== $this->route;
-    }
 }

@@ -27,26 +27,27 @@ final class RouteSnapshotJsonDecoder
             throw new InvalidRouteSnapshotException('$', 'not valid JSON', $exception);
         }
 
-        $document = self::object($document, '$', self::TOP_LEVEL_KEYS);
-
-        if (RouteSnapshotJsonEncoder::FORMAT !== $document['format']) {
+        // Format and version come first so that another format or version is reported as such, whatever its shape.
+        $document = self::object($document, '$');
+        if (RouteSnapshotJsonEncoder::FORMAT !== ($document['format'] ?? null)) {
             throw new InvalidRouteSnapshotException('format', \sprintf('must be "%s"', RouteSnapshotJsonEncoder::FORMAT));
         }
-        if (RouteSnapshotJsonEncoder::VERSION !== $document['version']) {
+        if (RouteSnapshotJsonEncoder::VERSION !== ($document['version'] ?? null)) {
             throw new InvalidRouteSnapshotException('version', \sprintf('must be the integer %d', RouteSnapshotJsonEncoder::VERSION));
         }
+        self::keys($document, '$', self::TOP_LEVEL_KEYS);
         if (RouteSnapshotJsonEncoder::NOT_CAPTURED !== $document['not_captured']) {
             throw new InvalidRouteSnapshotException('not_captured', \sprintf('must be the version %d list', RouteSnapshotJsonEncoder::VERSION));
         }
 
         $routes = [];
         foreach (self::object($document['routes'], 'routes') as $name => $route) {
-            $routes[$name] = self::route($route, 'routes.'.$name);
+            $routes[$name] = self::route($route, 'routes.'.self::segment((string) $name));
         }
 
         $aliases = [];
         foreach (self::object($document['aliases'], 'aliases') as $name => $alias) {
-            $location = 'aliases.'.$name;
+            $location = 'aliases.'.self::segment((string) $name);
             $aliases[$name] = $entry = self::alias($alias, $location);
             if (\array_key_exists($name, $routes)) {
                 throw new InvalidRouteSnapshotException($location, 'is also recorded as a route');
@@ -65,12 +66,8 @@ final class RouteSnapshotJsonDecoder
             throw new InvalidRouteSnapshotException('precedence', 'must list every route name exactly once and nothing else');
         }
 
-        // The checks above mirror the snapshot invariants so that errors name their location; this is a safety net.
-        try {
-            return new RouteSnapshot($routes, $aliases, $precedence);
-        } catch (\InvalidArgumentException $exception) {
-            throw new InvalidRouteSnapshotException('$', 'inconsistent routes, aliases and precedence', $exception);
-        }
+        // The checks above enforce the snapshot invariants, so the constructor cannot refuse these values.
+        return new RouteSnapshot($routes, $aliases, $precedence);
     }
 
     private static function route(mixed $value, string $location): RouteEntry
@@ -185,8 +182,20 @@ final class RouteSnapshotJsonDecoder
         }
         foreach (array_keys($properties) as $key) {
             if (!\in_array((string) $key, $keys, true)) {
-                throw new InvalidRouteSnapshotException($prefix.$key, 'is not allowed');
+                throw new InvalidRouteSnapshotException($prefix.self::segment((string) $key), 'is not allowed');
             }
+        }
+    }
+
+    /**
+     * Quotes a document-supplied key as a JSON string, so that quotes and control characters cannot distort the location.
+     */
+    private static function segment(string $key): string
+    {
+        try {
+            return json_encode($key, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return '<invalid UTF-8>';
         }
     }
 

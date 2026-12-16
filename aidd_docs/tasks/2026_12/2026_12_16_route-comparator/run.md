@@ -17,3 +17,16 @@
 | 3.2 | Capture, encode, decode, compare with a fresh kernel; seeded baseline (route removed, DELETE added), `vendor/bin/phpunit` (`RouteSnapshotComparisonTest`) | no findings or notices; ROUTE_001 `fixture_invoke` and ROUTE_004 `DELETE` on `fixture_submit`; coverage metadata added, not verified with a driver |
 | 3.3 | README status, comparison section (rules, aliases, GET/HEAD, notices, limits, strict baseline), alias bullet and "normalized where applicable" wording read against the code and tests | matches |
 | 3.4 | `composer check` on PHP 8.6 / Symfony 8.2; `phpstan` and `phpunit` on PHP 8.6 with every Symfony component pinned to 7.4.* as CI does, then lock and vendor restored | exit 0, 167 tests OK, PHPStan max no errors; Symfony 7.4.27: PHPStan no errors, 167 tests OK |
+
+## Run 2
+
+- Head: `8d4df16`
+- Review fixes: the decoder checks the top level is an object, then `format`, then `version`, then the exact top-level keys, so another format or version is diagnosed as such whatever its shape; the unreachable `try`/`catch` around `new RouteSnapshot(...)` is gone; route and alias names in error locations are JSON-quoted (`routes."show".methods`, `<invalid UTF-8>` if encoding fails); unused `AliasResolution::isResolved()` removed; README states that a current-only alias with an unresolvable target produces no notice.
+- Deviation: unexpected keys are JSON-quoted in locations too (`"extra"`, `routes."show"."host"`), since they are document-supplied like names; missing keys stay bare.
+- Left: PHP 8.4 / Symfony 7.4 runs are left to CI; no coverage driver here.
+
+| Task | Validation | Result |
+| ---- | ---------- | ------ |
+| Format and version first | Version 2 with an extra and with a missing top-level key, `{"format":"other"}`, `{"version":1}`, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | refused at `version`, `version`, `format`, `format` |
+| Quoted names | Route and alias names with a quote, newline and tab; unknown top-level key with a quote and newline, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | location and message escaped, no raw newline |
+| Checks | `composer validate --strict`, `cs:check`, `phpstan`, `test`, `check` on PHP 8.6 (assert Round 2) | exit 0, 173 tests OK, PHPStan no errors |

@@ -49,7 +49,6 @@ final class AliasResolverTest extends TestCase
 
         self::assertSame($route, $resolution->route);
         self::assertSame($failure, $resolution->failure);
-        self::assertSame(null !== $route, $resolution->isResolved());
     }
 
     /**

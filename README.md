@@ -110,7 +110,7 @@ The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same
 
 `RouteSnapshotJsonDecoder::decode()` reads a baseline snapshot and `RouteSnapshotComparator::compare()` compares it with the current snapshot. Both are private services in the bundle; the check command will use them. The result is a `RouteComparisonReport` (namespace `ChangeGuard\Routing\Comparison`) with findings, notices and the limits of the comparison.
 
-**Strict baseline.** The decoder accepts only format `change-guard.routes` version `1` (an integer) with exactly the shape the encoder writes. A missing or unexpected field, a wrong type, a JSON list where an object is expected, a `not_captured` list other than version 1's, a method list that is empty, not upper-cased, unsorted or duplicated, an unknown controller status or unsupported kind, an unsafe controller identifier, a name recorded as both a route and an alias, a `target_registered` that disagrees with the routes, or a precedence list that is not exactly the route names is refused with an `InvalidRouteSnapshotException`. Its message names the offending location (such as `routes.product_show.methods.allowed`) and the reason, never the value. No comparison runs on a refused baseline.
+**Strict baseline.** The decoder accepts only format `change-guard.routes` version `1` (an integer) with exactly the shape the encoder writes. A missing or unexpected field, a wrong type, a JSON list where an object is expected, a `not_captured` list other than version 1's, a method list that is empty, not upper-cased, unsorted or duplicated, an unknown controller status or unsupported kind, an unsafe controller identifier, a name recorded as both a route and an alias, a `target_registered` that disagrees with the routes, or a precedence list that is not exactly the route names is refused with an `InvalidRouteSnapshotException`. Its message names the offending location and the reason, never the value. Route and alias names, and unexpected keys, appear in the location as JSON strings (such as `routes."product_show".methods.allowed`), so quotes and control characters cannot distort the message. Another format or version is reported at `format` or `version` before the rest of the shape is checked. No comparison runs on a refused baseline.
 
 | Rule | Severity | Reported when |
 | --- | --- | --- |
@@ -143,6 +143,8 @@ Changes the comparator cannot verify are reported as notices, never treated as c
 ### Known limits
 
 Listed by `RouteComparisonReport::limitations()`: route precedence and shadowing, host, schemes, requirements, condition, defaults and options are not compared; GET/HEAD handling assumes Symfony's default matchers, so a custom matcher may differ; findings describe changes between recorded route contracts, not runtime or matching equivalence.
+
+Only names from the baseline are resolved, so an alias added in the current snapshot whose target does not resolve produces no notice.
 
 See the [v0.1 specification](docs/mvp.md) and [contribution guide](CONTRIBUTING.md).
 

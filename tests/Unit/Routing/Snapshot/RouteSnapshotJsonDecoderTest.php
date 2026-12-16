@@ -106,61 +106,97 @@ final class RouteSnapshotJsonDecoderTest extends TestCase
         yield 'version 2' => [static fn (\stdClass $d): \stdClass => self::set($d, 'version', 2), 'version'];
         yield 'version as string' => [static fn (\stdClass $d): \stdClass => self::set($d, 'version', '1'), 'version'];
         yield 'version as float' => [static fn (\stdClass $d): \stdClass => self::set($d, 'version', 1.5), 'version'];
+        yield 'version 2 with an extra top-level key' => [static fn (\stdClass $d): \stdClass => self::set(self::set($d, 'version', 2), 'extra', 'SECRET'), 'version'];
+        yield 'version 2 missing a top-level key' => [static fn (\stdClass $d): \stdClass => self::unset(self::set($d, 'version', 2), 'routes'), 'version'];
+        yield 'other format only' => [static fn (\stdClass $d): \stdClass => (object) ['format' => 'other'], 'format'];
+        yield 'version without format' => [static fn (\stdClass $d): \stdClass => (object) ['version' => 1], 'format'];
         yield 'missing top-level key' => [static fn (\stdClass $d): \stdClass => self::unset($d, 'precedence'), 'precedence'];
-        yield 'unknown top-level key' => [static fn (\stdClass $d): \stdClass => self::set($d, 'extra', 'SECRET'), 'extra'];
+        yield 'unknown top-level key' => [static fn (\stdClass $d): \stdClass => self::set($d, 'extra', 'SECRET'), '"extra"'];
         yield 'not_captured changed' => [static fn (\stdClass $d): \stdClass => self::set($d, 'not_captured', ['host']), 'not_captured'];
         yield 'routes as list' => [static fn (\stdClass $d): \stdClass => self::set($d, 'routes', []), 'routes'];
         yield 'aliases as list' => [static fn (\stdClass $d): \stdClass => self::set($d, 'aliases', []), 'aliases'];
         yield 'precedence as object' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', new \stdClass()), 'precedence'];
         yield 'precedence with non-string' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 1]), 'precedence.1'];
 
+        yield 'unknown top-level key with a quote and a newline' => [static fn (\stdClass $d): \stdClass => self::set($d, "a\"b\nc", 'SECRET'), '"a\\"b\\nc"'];
+
         // Route.
-        yield 'route as list' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', null, []), 'routes.show'];
-        yield 'missing route key' => [static fn (\stdClass $d): \stdClass => self::unsetIn($d, ['routes', 'show'], 'path'), 'routes.show.path'];
-        yield 'unknown route key' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'host', 'SECRET'), 'routes.show.host'];
-        yield 'path not a string' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'path', 1), 'routes.show.path'];
+        yield 'route as list' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', null, []), 'routes."show"'];
+        yield 'missing route key' => [static fn (\stdClass $d): \stdClass => self::unsetIn($d, ['routes', 'show'], 'path'), 'routes."show".path'];
+        yield 'unknown route key' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'host', 'SECRET'), 'routes."show"."host"'];
+        yield 'path not a string' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'path', 1), 'routes."show".path'];
 
         // Methods.
-        yield 'methods as list' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'methods', ['GET']), 'routes.show.methods'];
-        yield 'missing restricted' => [static fn (\stdClass $d): \stdClass => self::unsetIn($d, ['routes', 'show', 'methods'], 'restricted'), 'routes.show.methods.restricted'];
-        yield 'restricted not boolean' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => 1, 'allowed' => ['GET']]), 'routes.show.methods.restricted'];
-        yield 'missing allowed' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true]), 'routes.show.methods.allowed'];
-        yield 'allowed when unrestricted' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => false, 'allowed' => ['GET']]), 'routes.show.methods.allowed'];
-        yield 'unknown methods key' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['GET'], 'any' => true]), 'routes.show.methods.any'];
-        yield 'allowed empty' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => []]), 'routes.show.methods.allowed'];
-        yield 'allowed lower-case' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['get']]), 'routes.show.methods.allowed'];
-        yield 'allowed unsorted' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['POST', 'GET']]), 'routes.show.methods.allowed'];
-        yield 'allowed duplicated' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['GET', 'GET']]), 'routes.show.methods.allowed'];
-        yield 'allowed non-string' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['GET', 1]]), 'routes.show.methods.allowed.1'];
-        yield 'allowed as object' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => (object) ['GET' => 'GET']]), 'routes.show.methods.allowed'];
+        yield 'methods as list' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'methods', ['GET']), 'routes."show".methods'];
+        yield 'missing restricted' => [static fn (\stdClass $d): \stdClass => self::unsetIn($d, ['routes', 'show', 'methods'], 'restricted'), 'routes."show".methods.restricted'];
+        yield 'restricted not boolean' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => 1, 'allowed' => ['GET']]), 'routes."show".methods.restricted'];
+        yield 'missing allowed' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true]), 'routes."show".methods.allowed'];
+        yield 'allowed when unrestricted' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => false, 'allowed' => ['GET']]), 'routes."show".methods."allowed"'];
+        yield 'unknown methods key' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['GET'], 'any' => true]), 'routes."show".methods."any"'];
+        yield 'allowed empty' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => []]), 'routes."show".methods.allowed'];
+        yield 'allowed lower-case' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['get']]), 'routes."show".methods.allowed'];
+        yield 'allowed unsorted' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['POST', 'GET']]), 'routes."show".methods.allowed'];
+        yield 'allowed duplicated' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['GET', 'GET']]), 'routes."show".methods.allowed'];
+        yield 'allowed non-string' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => ['GET', 1]]), 'routes."show".methods.allowed.1'];
+        yield 'allowed as object' => [static fn (\stdClass $d): \stdClass => self::setMethods($d, 'show', ['restricted' => true, 'allowed' => (object) ['GET' => 'GET']]), 'routes."show".methods.allowed'];
 
         // Controller.
-        yield 'controller as string' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'controller', 'App\Ctrl'), 'routes.show.controller'];
-        yield 'unknown controller status' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'SECRET']), 'routes.show.controller.status'];
-        yield 'missing controller status' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['identifier' => 'App\Ctrl']), 'routes.show.controller.status'];
-        yield 'known without identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known']), 'routes.show.controller.identifier'];
-        yield 'known with unsafe identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 'App\Ctrl::run SECRET']), 'routes.show.controller.identifier'];
-        yield 'known with leading backslash' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => '\App\Ctrl']), 'routes.show.controller.identifier'];
-        yield 'known identifier not a string' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 1]), 'routes.show.controller.identifier'];
-        yield 'known with kind' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 'App\Ctrl', 'kind' => 'closure']), 'routes.show.controller.kind'];
-        yield 'absent with identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'absent', 'identifier' => 'App\Ctrl']), 'routes.show.controller.identifier'];
-        yield 'unknown unsupported kind' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'unsupported', 'kind' => 'SECRET']), 'routes.show.controller.kind'];
-        yield 'unsupported without kind' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'unsupported']), 'routes.show.controller.kind'];
+        yield 'controller as string' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'controller', 'App\Ctrl'), 'routes."show".controller'];
+        yield 'unknown controller status' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'SECRET']), 'routes."show".controller.status'];
+        yield 'missing controller status' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['identifier' => 'App\Ctrl']), 'routes."show".controller.status'];
+        yield 'known without identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known']), 'routes."show".controller.identifier'];
+        yield 'known with unsafe identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 'App\Ctrl::run SECRET']), 'routes."show".controller.identifier'];
+        yield 'known with leading backslash' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => '\App\Ctrl']), 'routes."show".controller.identifier'];
+        yield 'known identifier not a string' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 1]), 'routes."show".controller.identifier'];
+        yield 'known with kind' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 'App\Ctrl', 'kind' => 'closure']), 'routes."show".controller."kind"'];
+        yield 'absent with identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'absent', 'identifier' => 'App\Ctrl']), 'routes."show".controller."identifier"'];
+        yield 'unknown unsupported kind' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'unsupported', 'kind' => 'SECRET']), 'routes."show".controller.kind'];
+        yield 'unsupported without kind' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'unsupported']), 'routes."show".controller.kind'];
 
         // Alias.
-        yield 'alias as list' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases'], 'view', []), 'aliases.view'];
-        yield 'missing alias key' => [static fn (\stdClass $d): \stdClass => self::unsetIn($d, ['aliases', 'view'], 'target_registered'), 'aliases.view.target_registered'];
-        yield 'unknown alias key' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'deprecated', true), 'aliases.view.deprecated'];
-        yield 'alias target not a string' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'target', 1), 'aliases.view.target'];
-        yield 'target_registered not boolean' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'target_registered', 'true'), 'aliases.view.target_registered'];
+        yield 'alias as list' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases'], 'view', []), 'aliases."view"'];
+        yield 'missing alias key' => [static fn (\stdClass $d): \stdClass => self::unsetIn($d, ['aliases', 'view'], 'target_registered'), 'aliases."view".target_registered'];
+        yield 'unknown alias key' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'deprecated', true), 'aliases."view"."deprecated"'];
+        yield 'alias target not a string' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'target', 1), 'aliases."view".target'];
+        yield 'target_registered not boolean' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'target_registered', 'true'), 'aliases."view".target_registered'];
 
         // Consistency.
-        yield 'name both route and alias' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases'], 'home', (object) ['target' => 'show', 'target_registered' => true]), 'aliases.home'];
-        yield 'target_registered wrongly true' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'target', 'missing'), 'aliases.view.target_registered'];
-        yield 'target_registered wrongly false' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'ghost'], 'target', 'show'), 'aliases.ghost.target_registered'];
+        yield 'name both route and alias' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases'], 'home', (object) ['target' => 'show', 'target_registered' => true]), 'aliases."home"'];
+        yield 'target_registered wrongly true' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'view'], 'target', 'missing'), 'aliases."view".target_registered'];
+        yield 'target_registered wrongly false' => [static fn (\stdClass $d): \stdClass => self::setIn($d, ['aliases', 'ghost'], 'target', 'show'), 'aliases."ghost".target_registered'];
         yield 'precedence missing a route' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 'home']), 'precedence'];
         yield 'precedence duplicating a route' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 'home', 'callback', 'show']), 'precedence'];
         yield 'precedence adding a name' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 'home', 'callback', 'view']), 'precedence'];
+    }
+
+    public function testNamesAreQuotedInLocations(): void
+    {
+        $name = "a\"b\nc";
+        $collection = new RouteCollection();
+        $collection->add($name, new Route('/'));
+        $collection->addAlias("x\"\ty", $name);
+        $json = self::encode($collection);
+        $document = static function () use ($json): \stdClass {
+            $document = json_decode($json, false, flags: \JSON_THROW_ON_ERROR);
+            self::assertInstanceOf(\stdClass::class, $document);
+
+            return $document;
+        };
+
+        $cases = [
+            'routes."a\\"b\\nc".path' => self::setRoute($document(), $name, 'path', 1),
+            'aliases."x\\"\\ty".target' => self::setIn($document(), ['aliases', "x\"\ty"], 'target', 1),
+        ];
+        foreach ($cases as $location => $mutated) {
+            try {
+                (new RouteSnapshotJsonDecoder())->decode(json_encode($mutated, \JSON_THROW_ON_ERROR));
+                self::fail('The malformed snapshot must be refused.');
+            } catch (InvalidRouteSnapshotException $exception) {
+                self::assertSame($location, $exception->location());
+                self::assertSame(\sprintf('Invalid route snapshot at "%s": must be a string.', $location), $exception->getMessage());
+                self::assertStringNotContainsString("\n", $exception->getMessage());
+            }
+        }
     }
 
     private static function fixtureCollection(): RouteCollection
