@@ -16,13 +16,20 @@ jobs:
   checks:
     name: PHP ${{ matrix.php }} / Symfony ${{ matrix.symfony }} (${{ matrix.dependencies }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        php: ['8.4', '8.5', '8.6']
+        symfony: ['7.4.*', '8.2.*']
+        dependencies: [highest]
         include:
-          - { php: '8.4', symfony: '7.4.*', dependencies: lowest }
           - { php: '8.4', symfony: '7.4.*', dependencies: highest, coding-standard: true }
-          - { php: '8.6', symfony: '8.2.*', dependencies: highest }
+          # Dependency floors of both Symfony majors; Symfony 8.0 is no longer maintained and is tested only here.
+          - { php: '8.4', symfony: '7.4.*', dependencies: lowest }
+          - { php: '8.4', symfony: '8.0.*', dependencies: lowest }
+          # Maintained intermediate Symfony line.
+          - { php: '8.6', symfony: '8.1.*', dependencies: highest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

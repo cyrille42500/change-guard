@@ -27,3 +27,5 @@ composer install
 | `composer check` | Runs `composer validate --strict`, then `cs:check`, `phpstan` and `test`. |
 
 PHP-CS-Fixer may not yet support the newest PHP release; the configuration allows it to run there, and CI also runs it on PHP 8.4.
+
+CI runs `phpstan` and `test` on PHP 8.4, 8.5 and 8.6 against several Symfony lines; the [README](README.md) lists each tested combination.

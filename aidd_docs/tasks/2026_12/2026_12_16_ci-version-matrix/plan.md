@@ -1,6 +1,6 @@
 ---
 objective: "GitHub Actions verifies every PHP 8.4–8.6 × Symfony 7.4/8.2 pair, the lowest dependency floors of both Symfony majors and the maintained intermediate Symfony 8.1, and the README lists exactly those combinations and the limits left."
-status: pending
+status: implemented
 ---
 
 # Plan: Verify supported PHP and Symfony versions in CI
