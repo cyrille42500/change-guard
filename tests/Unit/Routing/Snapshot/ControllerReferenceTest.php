@@ -82,4 +82,43 @@ final class ControllerReferenceTest extends TestCase
         self::assertNull($controller->identifier());
         self::assertNull($controller->kind());
     }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidKnownIdentifiers(): iterable
+    {
+        yield 'leading backslash' => ['\App\Ctrl'];
+        yield 'spaces' => ['App\Ctrl::run password=secret'];
+        yield 'empty' => [''];
+        yield 'invalid UTF-8' => ["App\\Ctrl\xff"];
+        yield 'single colon' => ['app.service:run'];
+    }
+
+    #[DataProvider('invalidKnownIdentifiers')]
+    public function testKnownRejectsAnIdentifierThatIsNotNormalizedAndSafe(string $identifier): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        ControllerReference::known($identifier);
+    }
+
+    public function testKnownAcceptsANormalizedIdentifier(): void
+    {
+        self::assertSame('App\Ctrl::run', ControllerReference::known('App\Ctrl::run')->identifier());
+    }
+
+    public function testUnsupportedRejectsAnUnknownKind(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        ControllerReference::unsupported('sk_live_secret');
+    }
+
+    public function testUnsupportedAcceptsEveryDeclaredKind(): void
+    {
+        foreach ([ControllerReference::KIND_CLOSURE, ControllerReference::KIND_OBJECT, ControllerReference::KIND_ARRAY, ControllerReference::KIND_SCALAR, ControllerReference::KIND_STRING] as $kind) {
+            self::assertSame($kind, ControllerReference::unsupported($kind)->kind());
+        }
+    }
 }

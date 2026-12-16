@@ -20,6 +20,8 @@ final readonly class ControllerReference
     public const string KIND_SCALAR = 'scalar';
     public const string KIND_STRING = 'string';
 
+    private const array KINDS = [self::KIND_CLOSURE, self::KIND_OBJECT, self::KIND_ARRAY, self::KIND_SCALAR, self::KIND_STRING];
+
     /** `Class`, `Class::method`, `service.id` or `service.id::method`, without a leading backslash. */
     private const string IDENTIFIER_PATTERN = '/^[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*(?:[\\\\.][A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*)*(?:::[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*)?\z/';
 
@@ -30,8 +32,15 @@ final readonly class ControllerReference
     ) {
     }
 
+    /**
+     * @throws \InvalidArgumentException when the identifier is not a normalized safe identifier
+     */
     public static function known(string $identifier): self
     {
+        if (!self::isSafeIdentifier($identifier)) {
+            throw new \InvalidArgumentException('A known controller needs a normalized `Class`, `Class::method`, `service.id` or `service.id::method` identifier in valid UTF-8.');
+        }
+
         return new self(self::KNOWN, identifier: $identifier);
     }
 
@@ -40,8 +49,15 @@ final readonly class ControllerReference
         return new self(self::ABSENT);
     }
 
+    /**
+     * @throws \InvalidArgumentException when the kind is not one of the KIND_* constants
+     */
     public static function unsupported(string $kind): self
     {
+        if (!\in_array($kind, self::KINDS, true)) {
+            throw new \InvalidArgumentException(\sprintf('An unsupported controller kind must be one of "%s".', implode('", "', self::KINDS)));
+        }
+
         return new self(self::UNSUPPORTED, kind: $kind);
     }
 
@@ -98,11 +114,12 @@ final readonly class ControllerReference
     {
         $identifier = str_starts_with($value, '\\') ? substr($value, 1) : $value;
 
-        // Valid UTF-8 is required so that the identifier can always be encoded as JSON.
-        if (1 !== preg_match(self::IDENTIFIER_PATTERN, $identifier) || 1 !== preg_match('//u', $identifier)) {
-            return null;
-        }
+        return self::isSafeIdentifier($identifier) ? self::known($identifier) : null;
+    }
 
-        return self::known($identifier);
+    private static function isSafeIdentifier(string $identifier): bool
+    {
+        // Valid UTF-8 is required so that the identifier can always be encoded as JSON.
+        return 1 === preg_match(self::IDENTIFIER_PATTERN, $identifier) && 1 === preg_match('//u', $identifier);
     }
 }
