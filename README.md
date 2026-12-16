@@ -6,7 +6,7 @@ Change Guard is an independent open-source developer tool designed to identify p
 
 ## Status
 
-Early development. The bundle package boots in a Symfony kernel; no release or route commands are implemented yet.
+Early development. The bundle boots in a Symfony kernel and can capture a route snapshot as a service (see [Route snapshot](#route-snapshot)). No release exists yet; the snapshot and check commands are not implemented, and snapshots cannot be compared yet.
 
 ## v0.1 scope
 
@@ -34,6 +34,62 @@ Tested combinations, each verified by a job of the [CI matrix](.github/workflows
 Other combinations allowed by `composer.json` are not verified.
 
 The initial version does not analyze security policies, route matching equivalence, OpenAPI schemas, Messenger contracts or runtime behavior. It performs local analysis without a network service or AI dependency.
+
+## Route snapshot
+
+The bundle registers private services in the `ChangeGuard\Routing\Snapshot` namespace: `RouteSnapshotCollector::collect()` reads the routes registered in the application's `router` service, and `RouteSnapshotJsonEncoder::encode()` turns the result into JSON. There is no public entry point yet: the console commands will use these services.
+
+Example for one route with an alias:
+
+```json
+{
+    "format": "change-guard.routes",
+    "version": 1,
+    "not_captured": [
+        "condition",
+        "defaults",
+        "host",
+        "options",
+        "requirements",
+        "schemes"
+    ],
+    "routes": {
+        "product_show": {
+            "path": "/products/{id}",
+            "methods": {
+                "restricted": true,
+                "allowed": [
+                    "GET"
+                ]
+            },
+            "controller": {
+                "status": "known",
+                "identifier": "App\\Controller\\ProductController::show"
+            }
+        }
+    },
+    "aliases": {
+        "product_view": {
+            "target": "product_show",
+            "target_registered": true
+        }
+    },
+    "precedence": [
+        "product_show"
+    ]
+}
+```
+
+Format (`change-guard.routes`, version `1`):
+
+- `routes` is keyed by route name, sorted byte-wise. Each route records only its path, HTTP methods and controller.
+- `methods` is `{"restricted": false}` for a route that accepts any method; otherwise `allowed` lists the declared methods upper-cased, deduplicated and sorted. HEAD is not added to GET routes.
+- `controller` is `known` with a normalized identifier (`Class::method`, `Class`, `service.id::method` or `service.id`, without a leading backslash), `absent` when the route has no `_controller`, or `unsupported` with only the value's kind (`closure`, `object`, `array`, `scalar` or `string` for a malformed string), never the value itself.
+- `aliases` is keyed by alias name, sorted byte-wise, with the target name and whether a route with that name is registered. Alias chains are not resolved.
+- `precedence` lists route names in matching order (registration order adjusted by route priority).
+- `not_captured` lists the route fields the snapshot never records: route defaults other than the controller, requirements, options, host, schemes and condition are never exported, whatever their values.
+
+The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same routes give the same bytes. Route paths and names may reveal internal information (admin or debug endpoints, internal identifiers): treat snapshots as internal documents.
 
 See the [v0.1 specification](docs/mvp.md) and [contribution guide](CONTRIBUTING.md).
 
