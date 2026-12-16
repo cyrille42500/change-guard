@@ -1,5 +1,5 @@
 {
-    "name": "change-guard/change-guard",
+    "name": "codetovalue/change-guard",
     "description": "Application contract drift detection for Symfony.",
     "type": "symfony-bundle",
     "license": "MIT",

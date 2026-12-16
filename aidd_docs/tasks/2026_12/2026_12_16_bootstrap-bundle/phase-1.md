@@ -37,7 +37,7 @@ status: implemented
 
 > Declare the package, constraints and PSR-4 autoloading.
 
-1. `composer.json`: name `change-guard/change-guard` type `symfony-bundle`, license from LICENSE, `php: ^8.4`, require `symfony/http-kernel`, `symfony/dependency-injection`, `symfony/config` at `^7.4 || ^8.0`; require-dev `symfony/framework-bundle ^7.4 || ^8.0`, `phpunit/phpunit ^13.5`; autoload `ChangeGuard\\` → `src/`, autoload-dev `ChangeGuard\\Tests\\` → `tests/`; `config.sort-packages: true`.
+1. `composer.json`: name `codetovalue/change-guard` type `symfony-bundle`, license from LICENSE, `php: ^8.4`, require `symfony/http-kernel`, `symfony/dependency-injection`, `symfony/config` at `^7.4 || ^8.0`; require-dev `symfony/framework-bundle ^7.4 || ^8.0`, `phpunit/phpunit ^13.5`; autoload `ChangeGuard\\` → `src/`, autoload-dev `ChangeGuard\\Tests\\` → `tests/`; `config.sort-packages: true`.
 2. `.gitignore`: `/vendor/`, `/composer.lock` (library), `/.phpunit.cache/`, `/.php-cs-fixer.cache`, `/var/`.
 
 ### `2)` Bundle and service wiring
