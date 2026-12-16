@@ -1,6 +1,6 @@
 ---
 objective: "Change Guard captures the routes registered in a Symfony application into a deterministic, versioned JSON snapshot that holds only allowlisted metadata, verified on a real RouteCollection and a real test kernel."
-status: pending
+status: implemented
 ---
 
 # Plan: Capture and serialize deterministic route snapshots

@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 ---
 
 # Instruction: Snapshot model, capture from a RouteCollection and JSON encoding
