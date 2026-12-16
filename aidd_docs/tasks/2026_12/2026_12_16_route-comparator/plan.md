@@ -1,6 +1,6 @@
 ---
 objective: "Change Guard strictly decodes a v1 baseline route snapshot and compares it with the current snapshot into a deterministic report of ROUTE_001 to ROUTE_005 findings, notices and documented limits, verified on real snapshots and a real test kernel."
-status: pending
+status: implemented
 ---
 
 # Plan: Compare route snapshots and classify contract changes

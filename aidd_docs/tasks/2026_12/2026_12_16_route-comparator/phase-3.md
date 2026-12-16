@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 ---
 
 # Instruction: Service wiring, kernel round trip, coverage metadata and documentation
