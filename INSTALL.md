@@ -1,5 +1,29 @@
 # Development setup
 
-This repository is at the documentation/bootstrap stage; no Composer package or executable code is available yet.
+## Prerequisites
 
-The planned prerequisites are Git, Composer 2, PHP 8.6 for development and the Symfony 8.2 components. The minimum runtime target is PHP 8.4 and Symfony 7.4 LTS. The bootstrap issue will establish executable setup, testing and CI commands and verify the actual dependency resolution.
+- Git
+- PHP 8.4 or newer (development targets PHP 8.6)
+- Composer 2
+
+## Install
+
+```sh
+git clone <repository-url> change-guard
+cd change-guard
+composer install
+```
+
+`composer.lock` is not committed: Composer resolves the newest Symfony release allowed by `composer.json` (`^7.4 || ^8.0`) for your PHP version.
+
+## Composer scripts
+
+| Command | What it does |
+| --- | --- |
+| `composer test` | Runs the PHPUnit suite. |
+| `composer phpstan` | Runs PHPStan at level `max` on `src`, `tests` and `config`. |
+| `composer cs:check` | Reports PHP-CS-Fixer violations as a diff without changing files. |
+| `composer cs:fix` | Fixes PHP-CS-Fixer violations. |
+| `composer check` | Runs `composer validate --strict`, then `cs:check`, `phpstan` and `test`. |
+
+PHP-CS-Fixer may not yet support the newest PHP release; the configuration allows it to run there, and CI also runs it on PHP 8.4.
