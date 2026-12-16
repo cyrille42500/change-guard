@@ -13,6 +13,6 @@
 | 2.1 | `composer phpstan` | [OK] No errors at level max |
 | 2.2 | `composer cs:check` on the codebase, then with a brace-style violation in src/ChangeGuardBundle.php | exit 0, then exit 8 with diff |
 | 2.3 | `composer check` | validate, cs:check, phpstan and test pass, exit 0 |
-| 3.1 | CI install step replayed locally (PHP 8.6) for 7.4.* highest, 7.4.* lowest, 8.2.* highest, then cs:check, phpstan, test | every Symfony component on the pinned line (7.4.27 / 7.4.0 / 8.2.x); all checks pass. GitHub Actions run pending |
+| 3.1 | CI install step replayed locally (PHP 8.6) for 7.4.* highest, 7.4.* lowest, 8.2.* highest, then cs:check, phpstan, test | every Symfony component on the pinned line (7.4.27 / 7.4.0 / 8.2.x); all checks pass. GitHub Actions run 49817391376 green; its lowest job resolved 7.4.27 because Composer skips releases with advisories, so the lowest job now disables advisory blocking |
 | 3.2 | Review of README.md, INSTALL.md, CONTRIBUTING.md | README lists only the two CI-matrix combinations, stated as verified by CI |
 | 3.3 | `composer check` | passes locally; CI pending |

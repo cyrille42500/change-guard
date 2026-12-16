@@ -41,6 +41,8 @@ jobs:
         run: |
           # Resolve once to list every Symfony component in the tree, then pin them all to the matrix line
           # with temporary constraints that leave composer.json untouched.
+          # The lowest job must reach the floor composer.json allows, including releases with known advisories.
+          if [ -n "$LOWEST" ]; then composer config audit.block-insecure false; fi
           composer update --no-install --no-interaction --no-progress
           pins=$(composer show --locked --name-only 'symfony/*' | grep -vE '^symfony/(polyfill-.*|.*-contracts)$' | sed "s|.*|--with=&:${SYMFONY}|")
           composer update --no-interaction --no-progress $LOWEST $pins
