@@ -1,5 +1,5 @@
 ---
-status: blocked
+status: implemented
 ---
 
 # Instruction: CI matrix and documentation

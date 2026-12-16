@@ -1,6 +1,6 @@
 ---
 objective: "Change Guard is an installable Symfony bundle (PHP ^8.4, Symfony ^7.4 || ^8.0) whose kernel boot is tested and whose tests, static analysis and coding standard run locally and in CI on Symfony 7.4 and 8.2."
-status: in-progress
+status: implemented
 ---
 
 # Plan: Bootstrap the Symfony bundle and quality tooling
