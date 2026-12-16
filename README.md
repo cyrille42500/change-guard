@@ -24,7 +24,7 @@ php bin/console change-guard:check baseline.json
 
 Target compatibility: PHP 8.4–8.6, Symfony 7.4 LTS and 8.2; support for intermediate Symfony 8.x versions will be verified separately. Development targets PHP 8.6 and Symfony 8.2.
 
-Tested combinations, each verified by a job of the [CI matrix](.github/workflows/ci.yml) (tests and static analysis):
+Tested combinations, each verified by a job of the [CI matrix](.github/workflows/ci.yml) (tests and static analysis; the highest jobs also run a blocking `composer audit`, the lowest job is a compatibility check only):
 
 | PHP | Symfony | Dependencies |
 | --- | --- | --- |

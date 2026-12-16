@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -23,9 +24,11 @@ jobs:
           - { php: '8.4', symfony: '7.4.*', dependencies: highest, coding-standard: true }
           - { php: '8.6', symfony: '8.2.*', dependencies: highest }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           coverage: none
@@ -41,12 +44,21 @@ jobs:
         run: |
           # Resolve once to list every Symfony component in the tree, then pin them all to the matrix line
           # with temporary constraints that leave composer.json untouched.
-          # The lowest job must reach the floor composer.json allows, including releases with known advisories.
+          # Compatibility only: the lowest job must reach the floor composer.json allows, including releases
+          # with known advisories. It is not a security check; the highest jobs run a blocking composer audit.
           if [ -n "$LOWEST" ]; then composer config audit.block-insecure false; fi
           composer update --no-install --no-interaction --no-progress
           pins=$(composer show --locked --name-only 'symfony/*' | grep -vE '^symfony/(polyfill-.*|.*-contracts)$' | sed "s|.*|--with=&:${SYMFONY}|")
           composer update --no-interaction --no-progress $LOWEST $pins
           composer show 'symfony/*'
+
+      - name: Security audit
+        if: matrix.dependencies == 'highest'
+        run: composer audit --locked
+
+      - name: Advisories in the lowest dependency set (informational)
+        if: matrix.dependencies == 'lowest'
+        run: composer audit --locked || echo "::warning::The lowest dependency set contains releases with known advisories; it is a compatibility check only."
 
       - name: Coding standard
         if: matrix.coding-standard
