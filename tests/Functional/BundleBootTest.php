@@ -7,11 +7,11 @@ namespace ChangeGuard\Tests\Functional;
 use ChangeGuard\ChangeGuardBundle;
 use ChangeGuard\Tests\Fixtures\TestKernel;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Filesystem\Filesystem;
 
 final class BundleBootTest extends TestCase
 {
-    private ?TestKernel $kernel = null;
+    /** @var list<TestKernel> */
+    private array $kernels = [];
 
     private mixed $exceptionHandler = null;
 
@@ -22,9 +22,11 @@ final class BundleBootTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->kernel?->shutdown();
-        $this->kernel = null;
-        (new Filesystem())->remove(TestKernel::tempDir());
+        foreach ($this->kernels as $kernel) {
+            $kernel->shutdown();
+            $kernel->removeTempDir();
+        }
+        $this->kernels = [];
 
         // Some Symfony versions leave the ErrorHandler's exception handler registered after boot.
         while (null !== ($handler = self::currentExceptionHandler()) && $handler !== $this->exceptionHandler) {
@@ -34,22 +36,46 @@ final class BundleBootTest extends TestCase
 
     public function testBundleBootsInKernel(): void
     {
-        $this->kernel = new TestKernel('test', true);
-        $this->kernel->boot();
+        $kernel = $this->bootKernel();
 
-        self::assertArrayHasKey('ChangeGuardBundle', $this->kernel->getBundles());
-        self::assertInstanceOf(ChangeGuardBundle::class, $this->kernel->getBundle('ChangeGuardBundle'));
+        self::assertArrayHasKey('ChangeGuardBundle', $kernel->getBundles());
+        self::assertInstanceOf(ChangeGuardBundle::class, $kernel->getBundle('ChangeGuardBundle'));
     }
 
-    public function testExtensionIsLoaded(): void
+    public function testExtensionAliasIsChangeGuard(): void
     {
-        $this->kernel = new TestKernel('test', true);
-        $this->kernel->boot();
+        $kernel = $this->bootKernel();
 
-        $extension = $this->kernel->getBundle('ChangeGuardBundle')->getContainerExtension();
+        $extension = $kernel->getBundle('ChangeGuardBundle')->getContainerExtension();
 
         self::assertNotNull($extension);
         self::assertSame('change_guard', $extension->getAlias());
+    }
+
+    public function testKernelsUseDistinctPrivateDirectoriesAndCleanUpOnlyTheirOwn(): void
+    {
+        $first = $this->bootKernel();
+        $second = $this->bootKernel();
+
+        self::assertNotSame($first->getTempDir(), $second->getTempDir());
+        self::assertSame(0o700, fileperms($first->getTempDir()) & 0o777);
+        self::assertStringStartsWith($first->getTempDir().'/', $first->getCacheDir());
+        self::assertStringStartsWith($first->getTempDir().'/', $first->getLogDir());
+
+        $first->shutdown();
+        $first->removeTempDir();
+
+        self::assertDirectoryDoesNotExist($first->getTempDir());
+        self::assertDirectoryExists($second->getCacheDir());
+    }
+
+    private function bootKernel(): TestKernel
+    {
+        $kernel = new TestKernel('test', true);
+        $this->kernels[] = $kernel;
+        $kernel->boot();
+
+        return $kernel;
     }
 
     private static function currentExceptionHandler(): ?callable
