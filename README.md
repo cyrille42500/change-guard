@@ -100,9 +100,11 @@ Format (`change-guard.routes`, version `1`):
 - `controller` is `known` with a normalized identifier (`Class::method`, `Class`, `service.id::method` or `service.id`, without a leading backslash), `absent` when the route has no `_controller`, or `unsupported` with only the value's kind (`closure`, `object`, `array`, `scalar` or `string` for a malformed string), never the value itself.
 - `aliases` is keyed by alias name, sorted byte-wise, with the target name and whether a route with that name is registered. Alias chains are not resolved.
 - `precedence` lists route names in matching order (registration order adjusted by route priority).
-- `not_captured` lists the route fields the snapshot never records: route defaults other than the controller, requirements, options, host, schemes and condition are never exported, whatever their values.
+- `not_captured` lists the route fields the snapshot never records: route defaults other than the controller, requirements, options, host, schemes and condition are never read, so they are not exported.
 
-The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same routes give the same bytes. Route paths and names may reveal internal information (admin or debug endpoints, internal identifiers): treat snapshots as internal documents.
+The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same routes give the same bytes.
+
+**Confidentiality.** The allowlist limits which fields are exported; it is not a secret scanner. Every captured field (route and alias names, paths, alias targets and controller identifiers) is written as declared and may contain internal or sensitive information, such as admin or debug endpoints, internal identifiers, or a literal value shaped like a class or service identifier. Treat snapshots as internal documents and review them before sharing or committing them.
 
 See the [v0.1 specification](docs/mvp.md) and [contribution guide](CONTRIBUTING.md).
 
