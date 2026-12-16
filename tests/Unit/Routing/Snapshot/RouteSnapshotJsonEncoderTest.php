@@ -186,6 +186,21 @@ final class RouteSnapshotJsonEncoderTest extends TestCase
         self::assertSame(['0', 'café_ß'], $decoded['precedence']);
     }
 
+    public function testInvalidUtf8NameOrPathFailsWithoutPartialOutput(): void
+    {
+        foreach (["bad\xff" => '/ok', 'ok' => "/bad\xff"] as $name => $path) {
+            $collection = new RouteCollection();
+            $collection->add((string) $name, new Route($path));
+
+            try {
+                $this->encode($collection);
+                self::fail('Encoding invalid UTF-8 must fail.');
+            } catch (\JsonException $exception) {
+                self::assertSame(\JSON_ERROR_UTF8, $exception->getCode());
+            }
+        }
+    }
+
     public function testEncodingIsRepeatable(): void
     {
         $collection = new RouteCollection();
