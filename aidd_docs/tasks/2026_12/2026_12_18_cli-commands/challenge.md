@@ -24,3 +24,25 @@ Aim: let developers and CI record a trusted route baseline and gate a change on 
 - A named pipe given as the baseline is refused as not a regular file instead of blocking the CI job (`/tmp/chal4/t.php` case 7).
 - A 2.6 MB route name under `memory_limit=128M` exits 1 with a 38 MB peak, and hostile names (`<error>`, ESC, newline, U+202E) stay escaped on one line (validator at `621b900`).
 - An injected rendering failure exits 2 with an empty stdout, never 1 (validator `/tmp/cgv/rf.php`).
+
+## Round 2
+
+Aim: let developers and CI record a trusted route baseline and gate a change on exit codes they can rely on: 0 compatible, 1 breaking, 2 input or operational error.
+
+### Deal breakers
+
+- None
+
+### To decide
+
+- None
+
+### Suggestions
+
+- A usage error under `--quiet` exits 2 without printing its error, evidence `src/Command/InputErrorExit.php:34` writes at normal verbosity (second review) → write input errors with `OutputInterface::VERBOSITY_QUIET`.
+
+### Holds
+
+- A missing argument and an unknown option now exit 2, not 1 (`/tmp/chal4/t.php` cases 1 and 2 at `78ad84a`: `-> exit 2`), also through `ArgvInput` and for an extra argument (validator `/tmp/cgv5/e.php`).
+- A console exception thrown from `execute()` is not taken for an input error, and a later usage error still exits 2 (validator `/tmp/cgv5/x.php`).
+- Errors raised before the command runs keep the console's code, and the README says exit 1 means breaking only with the check report.
