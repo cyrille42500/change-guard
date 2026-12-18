@@ -347,7 +347,7 @@ final class CheckCommandTest extends TestCase
         $application->setCatchExceptions(true);
         $tester = new ApplicationTester($application);
 
-        $tester->run(['command' => 'change-guard:check', ...$parameters], ['capture_stderr_separately' => true]);
+        $tester->run(['command' => 'change-guard:check', ...$parameters], ['capture_stderr_separately' => true, 'decorated' => false]);
 
         self::assertSame(CheckCommand::EXIT_ERROR, $tester->getStatusCode());
         self::assertSame('', $tester->getDisplay());
@@ -386,7 +386,7 @@ final class CheckCommandTest extends TestCase
     private function check(string $path): CommandTester
     {
         $tester = new CommandTester($this->application->find('change-guard:check'));
-        $tester->execute(['file' => $path], ['capture_stderr_separately' => true]);
+        $tester->execute(['file' => $path], ['capture_stderr_separately' => true, 'decorated' => false]);
 
         return $tester;
     }

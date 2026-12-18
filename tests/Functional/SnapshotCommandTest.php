@@ -88,7 +88,7 @@ final class SnapshotCommandTest extends TestCase
         $application->setCatchExceptions(true);
         $tester = new ApplicationTester($application);
 
-        $tester->run(['command' => 'change-guard:snapshot', ...$parameters], ['capture_stderr_separately' => true]);
+        $tester->run(['command' => 'change-guard:snapshot', ...$parameters], ['capture_stderr_separately' => true, 'decorated' => false]);
 
         self::assertSame(SnapshotCommand::EXIT_ERROR, $tester->getStatusCode());
         self::assertSame('', $tester->getDisplay());
@@ -224,7 +224,7 @@ final class SnapshotCommandTest extends TestCase
     private function execute(string $path): CommandTester
     {
         $tester = new CommandTester((new Application($this->kernels[0]))->find('change-guard:snapshot'));
-        $tester->execute(['file' => $path], ['capture_stderr_separately' => true]);
+        $tester->execute(['file' => $path], ['capture_stderr_separately' => true, 'decorated' => false]);
 
         return $tester;
     }
