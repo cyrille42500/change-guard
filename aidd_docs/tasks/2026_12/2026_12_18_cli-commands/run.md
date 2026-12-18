@@ -80,3 +80,13 @@ Duplicate-member scan of one object with N keys and a duplicate of the last key,
 | 10 000 | 7.2 ms, 1.19 MiB | 156.0 ms, 1.56 MiB | 6.7 ms, 1.19 MiB |
 | 20 000 | 14.3 ms, 2.38 MiB | 670.4 ms, 3.11 MiB | 14.0 ms, 2.38 MiB |
 | 40 000 | 28.9 ms, 4.75 MiB | 6041.9 ms, 6.22 MiB | 29.1 ms, 4.75 MiB |
+
+## Run 5
+
+- Head: `e74bfa1`
+- Left: owner's re-review of PR 11 (approved with a non-blocking reservation). `SnapshotCommand` now guards its confirmation line: if stdout fails, the run exits 2 and stderr says the file was already written; the README exit-code table says so. The rethrow test of `InputErrorExit` moved to `InputErrorExitTest` (with `CoversTrait`), on a test-only command, because neither command lets an exception escape `execute()` any more. README files section: the guarantees assume a trusted directory, with no time-of-check to time-of-use protection.
+
+| Task | Validation | Result |
+| ---- | ---------- | ------ |
+| 3.1 | `SnapshotCommandTest::testConfirmationThatCannotBePrintedExitsTwoAndSaysTheFileIsWritten`, `InputErrorExitTest`, whole suite with `vendor/bin/phpunit`; `phpstan`; `php-cs-fixer --dry-run` on PHP 8.6 / Symfony 8.2 | 400 tests OK; no errors; 0 files to fix |
+| 3.4 | README exit codes and files section read against the code | matches |
