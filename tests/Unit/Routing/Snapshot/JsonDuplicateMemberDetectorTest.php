@@ -53,4 +53,17 @@ final class JsonDuplicateMemberDetectorTest extends TestCase
         yield 'inner before outer' => ['{"a": {"b": 1, "b": 2}, "a": 1}', ['a', 'b']];
         yield 'outer before later inner' => ['{"a": 1, "a": {"b": 1, "b": 2}}', ['a']];
     }
+
+    public function testFindsALateDuplicateInALargeObject(): void
+    {
+        $members = [];
+        for ($index = 0; $index < 50_000; ++$index) {
+            $members[] = \sprintf('"k%d": %d', $index, $index);
+        }
+        $members[] = '"k49999": 0';
+        $json = \sprintf('{"routes": [{}, {"names": {%s}}]}', implode(', ', $members));
+        json_decode($json, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertSame(['routes', 1, 'names', 'k49999'], (new JsonDuplicateMemberDetector())->find($json));
+    }
 }
