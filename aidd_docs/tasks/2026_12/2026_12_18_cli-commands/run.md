@@ -88,5 +88,13 @@ Duplicate-member scan of one object with N keys and a duplicate of the last key,
 
 | Task | Validation | Result |
 | ---- | ---------- | ------ |
-| 3.1 | `SnapshotCommandTest::testConfirmationThatCannotBePrintedExitsTwoAndSaysTheFileIsWritten`, `InputErrorExitTest`, whole suite with `vendor/bin/phpunit`; `phpstan`; `php-cs-fixer --dry-run` on PHP 8.6 / Symfony 8.2 | 400 tests OK; no errors; 0 files to fix |
+| 1.1 | Not changed; whole suite, `vendor/bin/phpunit` | passes |
+| 1.2 | Not changed (README note only); `vendor/bin/phpunit` (`AtomicFileWriterTest`) | passes |
+| 1.3 | Not changed; `vendor/bin/phpunit` (`BaselineFileReaderTest`) | passes |
+| 2.1 | Not changed; `vendor/bin/phpunit` (`ConsoleTextTest`) | passes |
+| 2.2 | Not changed; `vendor/bin/phpunit` (`RouteComparisonRendererTest`) | passes |
+| 3.1 | `SnapshotCommandTest::testConfirmationThatCannotBePrintedExitsTwoAndSaysTheFileIsWritten`, `InputErrorExitTest`, `vendor/bin/phpunit` | 400 tests OK |
+| 3.2 | Not changed; `vendor/bin/phpunit` (`BundleBootTest`) | passes |
+| 3.3 | Rethrow test moved to `InputErrorExitTest` with `CoversTrait`; `vendor/bin/phpunit` | passes |
 | 3.4 | README exit codes and files section read against the code | matches |
+| 3.5 | `phpstan` and `php-cs-fixer --dry-run` on PHP 8.6 / Symfony 8.2; CI matrix on the pushed head | no errors; 0 files to fix |
