@@ -118,6 +118,36 @@ final class AtomicFileWriterTest extends TestCase
         self::assertSame($this->directory, \dirname($temporary));
     }
 
+    public function testReplacedFileKeepsItsPermissions(): void
+    {
+        $path = $this->directory.'/baseline.json';
+        file_put_contents($path, 'previous');
+        chmod($path, 0o640);
+
+        (new AtomicFileWriter())->write($path, 'new');
+
+        clearstatcache();
+        self::assertSame('new', file_get_contents($path));
+        self::assertSame(0o640, fileperms($path) & 0o7777);
+    }
+
+    public function testReplacesASymbolicLinkWithARegularFileAndLeavesItsTarget(): void
+    {
+        $target = $this->directory.'/target.json';
+        file_put_contents($target, 'target');
+        chmod($target, 0o600);
+        $path = $this->directory.'/baseline.json';
+        symlink($target, $path);
+
+        (new AtomicFileWriter())->write($path, 'new');
+
+        clearstatcache();
+        self::assertFalse(is_link($path));
+        self::assertSame('new', file_get_contents($path));
+        self::assertSame('target', file_get_contents($target));
+        self::assertSame(0o600, fileperms($target) & 0o7777);
+    }
+
     public function testTemporaryFileHoldsTheCompleteContentBeforeTheReplace(): void
     {
         $seen = null;

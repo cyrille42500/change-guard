@@ -58,6 +58,15 @@ final class AtomicFileWriter
                 throw new FileOperationException($path, self::OPERATION.': the content cannot be written completely');
             }
 
+            // A replaced regular file keeps its permission bits; a symbolic link is replaced, so its target's are not read.
+            clearstatcache(true, $path);
+            if (is_file($path) && !is_link($path)) {
+                $permissions = fileperms($path);
+                if (false === $permissions || !chmod($temporary, $permissions & 0o7777)) {
+                    throw new FileOperationException($path, self::OPERATION.': its permissions cannot be kept');
+                }
+            }
+
             if (!($this->rename)($temporary, $path)) {
                 throw new FileOperationException($path, self::OPERATION.': it cannot be replaced');
             }
