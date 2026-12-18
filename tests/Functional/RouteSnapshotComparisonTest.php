@@ -14,6 +14,7 @@ use ChangeGuard\Routing\Comparison\Severity;
 use ChangeGuard\Routing\Snapshot\AliasEntry;
 use ChangeGuard\Routing\Snapshot\ControllerReference;
 use ChangeGuard\Routing\Snapshot\HttpMethods;
+use ChangeGuard\Routing\Snapshot\JsonDuplicateMemberDetector;
 use ChangeGuard\Routing\Snapshot\RouteEntry;
 use ChangeGuard\Routing\Snapshot\RouteSnapshot;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
@@ -31,6 +32,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(RouteSnapshotCollector::class)]
 #[UsesClass(RouteSnapshotFactory::class)]
 #[UsesClass(RouteSnapshotJsonEncoder::class)]
+#[UsesClass(JsonDuplicateMemberDetector::class)]
 #[UsesClass(RouteSnapshot::class)]
 #[UsesClass(RouteEntry::class)]
 #[UsesClass(AliasEntry::class)]

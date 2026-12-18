@@ -14,6 +14,7 @@ final class RouteSnapshotJsonDecoder
     private const array TOP_LEVEL_KEYS = ['format', 'version', 'not_captured', 'routes', 'aliases', 'precedence'];
     private const array ROUTE_KEYS = ['path', 'methods', 'controller'];
     private const array ALIAS_KEYS = ['target', 'target_registered'];
+    private const array NESTED_KEYS = ['restricted', 'allowed', 'status', 'identifier', 'kind'];
 
     /**
      * @throws InvalidRouteSnapshotException when the input is not a valid version 1 snapshot
@@ -25,6 +26,11 @@ final class RouteSnapshotJsonDecoder
             $document = json_decode($json, false, self::DEPTH, \JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new InvalidRouteSnapshotException('$', 'not valid JSON', $exception);
+        }
+        // json_decode() silently keeps the last of duplicate members, so they are refused before reading any value.
+        $duplicate = (new JsonDuplicateMemberDetector())->find($json);
+        if (null !== $duplicate) {
+            throw new InvalidRouteSnapshotException(self::path($duplicate), 'is a duplicate member');
         }
 
         // Format and version come first so that another format or version is reported as such, whatever its shape.
@@ -112,27 +118,48 @@ final class RouteSnapshotJsonDecoder
         $controller = self::object($value, $location);
         $status = $controller['status'] ?? null;
 
-        switch ($status) {
-            case ControllerReference::KNOWN:
-                self::keys($controller, $location, ['status', 'identifier']);
-                try {
-                    return ControllerReference::known(self::string($controller['identifier'], $location.'.identifier'));
-                } catch (\InvalidArgumentException $exception) {
-                    throw new InvalidRouteSnapshotException($location.'.identifier', 'must be a normalized controller identifier', $exception);
-                }
-            case ControllerReference::ABSENT:
-                self::keys($controller, $location, ['status']);
+        // match compares strictly, so only these exact strings select a branch.
+        return match ($status) {
+            ControllerReference::KNOWN => self::knownController($controller, $location),
+            ControllerReference::ABSENT => self::absentController($controller, $location),
+            ControllerReference::UNSUPPORTED => self::unsupportedController($controller, $location),
+            default => throw new InvalidRouteSnapshotException($location.'.status', \sprintf('must be "%s", "%s" or "%s"', ControllerReference::KNOWN, ControllerReference::ABSENT, ControllerReference::UNSUPPORTED)),
+        };
+    }
 
-                return ControllerReference::absent();
-            case ControllerReference::UNSUPPORTED:
-                self::keys($controller, $location, ['status', 'kind']);
-                try {
-                    return ControllerReference::unsupported(self::string($controller['kind'], $location.'.kind'));
-                } catch (\InvalidArgumentException $exception) {
-                    throw new InvalidRouteSnapshotException($location.'.kind', 'must be a known unsupported controller kind', $exception);
-                }
-            default:
-                throw new InvalidRouteSnapshotException($location.'.status', \sprintf('must be "%s", "%s" or "%s"', ControllerReference::KNOWN, ControllerReference::ABSENT, ControllerReference::UNSUPPORTED));
+    /**
+     * @param array<string, mixed> $controller
+     */
+    private static function knownController(array $controller, string $location): ControllerReference
+    {
+        self::keys($controller, $location, ['status', 'identifier']);
+        try {
+            return ControllerReference::known(self::string($controller['identifier'], $location.'.identifier'));
+        } catch (\InvalidArgumentException $exception) {
+            throw new InvalidRouteSnapshotException($location.'.identifier', 'must be a normalized controller identifier', $exception);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $controller
+     */
+    private static function absentController(array $controller, string $location): ControllerReference
+    {
+        self::keys($controller, $location, ['status']);
+
+        return ControllerReference::absent();
+    }
+
+    /**
+     * @param array<string, mixed> $controller
+     */
+    private static function unsupportedController(array $controller, string $location): ControllerReference
+    {
+        self::keys($controller, $location, ['status', 'kind']);
+        try {
+            return ControllerReference::unsupported(self::string($controller['kind'], $location.'.kind'));
+        } catch (\InvalidArgumentException $exception) {
+            throw new InvalidRouteSnapshotException($location.'.kind', 'must be a known unsupported controller kind', $exception);
         }
     }
 
@@ -185,6 +212,24 @@ final class RouteSnapshotJsonDecoder
                 throw new InvalidRouteSnapshotException($prefix.self::segment((string) $key), 'is not allowed');
             }
         }
+    }
+
+    /**
+     * Formats a path in the location style used elsewhere: format keys bare, route and alias names and unexpected keys
+     * JSON-quoted, array indexes as numbers.
+     *
+     * @param list<int|string> $path
+     */
+    private static function path(array $path): string
+    {
+        $known = [...self::TOP_LEVEL_KEYS, ...self::ROUTE_KEYS, ...self::ALIAS_KEYS, ...self::NESTED_KEYS];
+        $segments = [];
+        foreach ($path as $depth => $segment) {
+            $isName = 1 === $depth && \in_array($path[0], ['routes', 'aliases'], true);
+            $segments[] = \is_int($segment) || (!$isName && \in_array($segment, $known, true)) ? (string) $segment : self::segment($segment);
+        }
+
+        return implode('.', $segments);
     }
 
     /**

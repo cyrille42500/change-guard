@@ -8,6 +8,7 @@ use ChangeGuard\Routing\Snapshot\AliasEntry;
 use ChangeGuard\Routing\Snapshot\ControllerReference;
 use ChangeGuard\Routing\Snapshot\HttpMethods;
 use ChangeGuard\Routing\Snapshot\InvalidRouteSnapshotException;
+use ChangeGuard\Routing\Snapshot\JsonDuplicateMemberDetector;
 use ChangeGuard\Routing\Snapshot\RouteEntry;
 use ChangeGuard\Routing\Snapshot\RouteSnapshot;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotFactory;
@@ -22,6 +23,7 @@ use Symfony\Component\Routing\RouteCollection;
 
 #[CoversClass(RouteSnapshotJsonDecoder::class)]
 #[CoversClass(InvalidRouteSnapshotException::class)]
+#[UsesClass(JsonDuplicateMemberDetector::class)]
 #[UsesClass(RouteSnapshotJsonEncoder::class)]
 #[UsesClass(RouteSnapshotFactory::class)]
 #[UsesClass(RouteSnapshot::class)]
@@ -143,6 +145,10 @@ final class RouteSnapshotJsonDecoderTest extends TestCase
         // Controller.
         yield 'controller as string' => [static fn (\stdClass $d): \stdClass => self::setRoute($d, 'show', 'controller', 'App\Ctrl'), 'routes."show".controller'];
         yield 'unknown controller status' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'SECRET']), 'routes."show".controller.status'];
+        // A loose comparison would take `true` for "known".
+        foreach (['true' => true, 'false' => false, '0' => 0, '1' => 1, 'null' => null, 'array' => ['known'], 'object' => (object) ['known' => 'known'], 'upper-case string' => 'KNOWN'] as $label => $status) {
+            yield 'controller status '.$label => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => $status, 'identifier' => 'App\Ctrl']), 'routes."show".controller.status'];
+        }
         yield 'missing controller status' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['identifier' => 'App\Ctrl']), 'routes."show".controller.status'];
         yield 'known without identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known']), 'routes."show".controller.identifier'];
         yield 'known with unsafe identifier' => [static fn (\stdClass $d): \stdClass => self::setController($d, 'show', ['status' => 'known', 'identifier' => 'App\Ctrl::run SECRET']), 'routes."show".controller.identifier'];
@@ -167,6 +173,70 @@ final class RouteSnapshotJsonDecoderTest extends TestCase
         yield 'precedence missing a route' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 'home']), 'precedence'];
         yield 'precedence duplicating a route' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 'home', 'callback', 'show']), 'precedence'];
         yield 'precedence adding a name' => [static fn (\stdClass $d): \stdClass => self::set($d, 'precedence', ['show', 'home', 'callback', 'view']), 'precedence'];
+    }
+
+    #[DataProvider('duplicateMembers')]
+    public function testRejectsDuplicateMembers(string $search, string $replace, string $location): void
+    {
+        $json = self::encode(self::fixtureCollection());
+        self::assertSame(1, substr_count($json, $search));
+        $json = str_replace($search, $replace, $json);
+        // json_decode() alone accepts the document and keeps the last duplicate.
+        self::assertInstanceOf(\stdClass::class, json_decode($json, false, flags: \JSON_THROW_ON_ERROR));
+
+        try {
+            (new RouteSnapshotJsonDecoder())->decode($json);
+            self::fail('A duplicate member must be refused.');
+        } catch (InvalidRouteSnapshotException $exception) {
+            self::assertSame($location, $exception->location());
+            self::assertSame(\sprintf('Invalid route snapshot at %s: is a duplicate member.', $location), $exception->getMessage());
+            self::assertStringNotContainsString('SECRET', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function duplicateMembers(): iterable
+    {
+        $home = '{"path": "/SECRET", "methods": {"restricted": false}, "controller": {"status": "absent"}}';
+        $view = '{"target": "show", "target_registered": true}';
+
+        yield 'top-level key' => ['"version": 1,', '"version": 1, "version": 1,', 'version'];
+        yield 'top-level key escaped' => ['"version": 1,', '"version": 1, "\\u0076ersion": 1,', 'version'];
+        yield 'unknown top-level key' => ['"version": 1,', '"version": 1, "a\\"b": "SECRET", "a\\u0022b": "SECRET",', '"a\\"b"'];
+        yield 'route name' => ['"routes": {', '"routes": {"home": '.$home.',', 'routes."home"'];
+        yield 'route name escaped' => ['"routes": {', '"routes": {"\\u0073how": '.$home.',', 'routes."show"'];
+        yield 'route key' => ['"path": "/callback",', '"path": "/callback", "path": "/SECRET",', 'routes."callback".path'];
+        yield 'methods key' => ['"restricted": true,', '"restricted": true, "restricted": true,', 'routes."show".methods.restricted'];
+        yield 'controller key' => ['"identifier": "App\\\\Home"', '"identifier": "App\\\\Home", "identifier": "SECRET"', 'routes."home".controller.identifier'];
+        yield 'controller status' => ['"status": "unsupported",', '"status": "known", "status": "unsupported",', 'routes."callback".controller.status'];
+        yield 'alias name' => ['"aliases": {', '"aliases": {"view": '.$view.',', 'aliases."view"'];
+        yield 'alias key' => ['"target": "missing",', '"target": "missing", "target": "SECRET",', 'aliases."ghost".target'];
+        yield 'key of an object in an array' => ['"precedence": [', '"precedence": [{"a": 1, "\\u0061": 2},', 'precedence.0."a"'];
+        yield 'first duplicate in document order' => ['"path": "/callback",', '"path": "/callback", "path": "/SECRET", "methods": {}, "methods": {},', 'routes."callback".path'];
+        yield 'inner duplicate before the outer one' => ['"version": 1,', '"version": 1, "x": {"y": 1, "y": 2}, "x": 1,', '"x"."y"'];
+    }
+
+    public function testNamesEqualToOtherStringsAreNotDuplicates(): void
+    {
+        $collection = new RouteCollection();
+        // Names and paths holding quotes, braces, colons and commas, and values equal to keys of the same object.
+        $collection->add('path', new Route('/path', ['_controller' => 'App\Ctrl']));
+        $collection->add('a":{"path":"b",', new Route('/a\\":{,}[]"', methods: ['GET']));
+        $collection->add('show', new Route('/show'));
+        $collection->add('target', new Route('/target'));
+        $collection->addAlias('to_target', 'target');
+        $collection->addAlias('"show"', 'show');
+        $json = self::encode($collection);
+
+        $snapshot = (new RouteSnapshotJsonDecoder())->decode($json);
+
+        self::assertSame($json, (new RouteSnapshotJsonEncoder())->encode($snapshot));
+        self::assertSame('/path', $snapshot->routes['path']->path);
+        self::assertSame('/a\\":{,}[]"', $snapshot->routes['a":{"path":"b",']->path);
+        self::assertSame('target', $snapshot->aliases['to_target']->target);
+        self::assertSame('show', $snapshot->aliases['"show"']->target);
     }
 
     public function testNamesAreQuotedInLocations(): void
