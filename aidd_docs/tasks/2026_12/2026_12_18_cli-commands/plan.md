@@ -1,6 +1,6 @@
 ---
 objective: "`change-guard:snapshot <file>` atomically writes the current v1 route snapshot and `change-guard:check <file>` compares a trusted baseline with the current routes, printing a sanitized deterministic report and exiting 0, 1 or 2, verified with CommandTester on a real test kernel."
-status: pending
+status: implemented
 ---
 
 # Plan: Route snapshot and check console commands

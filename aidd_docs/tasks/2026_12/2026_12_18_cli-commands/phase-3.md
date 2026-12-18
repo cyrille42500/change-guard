@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 ---
 
 # Instruction: Commands, wiring, kernel tests, documentation and contributor checks
