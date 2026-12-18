@@ -35,3 +35,21 @@
 | 3.3 | `/tmp/change-guard-*` counted after the suite | none left |
 | 3.4 | README exit-code table and check help name the report failure; file handling states kept permissions and symbolic link replacement; read against the code and tests | matches |
 | 3.5 | `vendor/bin/phpunit`, `vendor/bin/phpstan analyse --no-progress --memory-limit=512M`, `vendor/bin/php-cs-fixer fix --dry-run --diff` on PHP 8.6 / Symfony 8.2 | 362 tests OK; PHPStan no errors; 0 files to fix |
+
+## Run 3
+
+- Head: `3afcaa5`
+- Left: the outcome-challenge fixes (Round 1 of `challenge.md`) are uncommitted on the working tree over `3afcaa5`, not pushed. Both commands use a small internal trait, `ChangeGuard\Command\InputErrorExit`, that overrides `Command::run()` (same signature and the same bind, interact, validate, execute order on Symfony 7.4 and 8.2, read on the 7.4 branch) and maps a console `ExceptionInterface` raised before `execute()` to exit 2 with the escaped error and `Usage: change-guard:<name> <file>` on stderr; `execute()` marks the input accepted first, so a console exception from the execution is rethrown, not taken for an input error. The Application binds the input itself but ignores its errors, so unknown options and missing arguments reach the command. An error raised before the command runs (unknown command name, kernel boot or container compilation failure, the `router` guard) keeps the console's code, usually 1, and is documented instead. PHP 8.4 and Symfony 7.4 runs are left to CI; the 7.4 messages and `InputDefinition::getSynopsis()` were read on the 7.4 branch and match.
+
+| Task | Validation | Result |
+| ---- | ---------- | ------ |
+| 1.1 | Not changed; whole suite, `vendor/bin/phpunit` | passes |
+| 1.2 | `./release:v1.json` written, `release:v1.json` refused, by hand; `vendor/bin/phpunit` (`AtomicFileWriterTest`) | written; refused as non-local; passes |
+| 1.3 | Not changed; `vendor/bin/phpunit` (`BaselineFileReaderTest`) | passes |
+| 2.1 | Not changed; `vendor/bin/phpunit` (`ConsoleTextTest`) | passes |
+| 2.2 | Not changed; `vendor/bin/phpunit` (`RouteComparisonRendererTest`) | passes |
+| 3.1 | Missing `file`, unknown `--bogus`, extra argument through FrameworkBundle's console `Application` (`setAutoExit(false)`, `setCatchExceptions(true)`, `ApplicationTester`) for both commands; by hand with `ArgvInput` (missing, too many arguments, `--bogus`, `-x`); a console exception raised by the output during `execute()`, then a second run without argument, `vendor/bin/phpunit` (`Functional\CheckCommandTest`, `Functional\SnapshotCommandTest`, `Unit\Command\SnapshotCommandTest`) | exit 2, empty stdout, `Error: ...` and `Usage: change-guard:<name> <file>` on stderr; the execution exception is rethrown and the next run still exits 2 |
+| 3.2 | Not changed; `vendor/bin/phpunit` (`BundleBootTest`) | passes |
+| 3.3 | No debug log on the suite output; `/tmp/change-guard-*` counted after the suite | none; none left |
+| 3.4 | README exit codes (invalid arguments exit 2, errors before the command keep the console's code, exit 1 breaking only with the `Route contract check` report), files (`./release:v1.json`), check help; read against the code and tests | matches |
+| 3.5 | `vendor/bin/phpunit`, `vendor/bin/phpstan analyse --no-progress --memory-limit=512M`, `vendor/bin/php-cs-fixer fix --dry-run --diff` on PHP 8.6 / Symfony 8.2 | 369 tests OK; PHPStan no errors; 0 files to fix |
