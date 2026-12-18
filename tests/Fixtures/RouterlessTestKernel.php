@@ -38,10 +38,10 @@ final class RouterlessTestKernel extends Kernel
     public function registerContainerConfiguration(LoaderInterface $loader): void
     {
         $loader->load(static function (ContainerBuilder $container): void {
+            // framework.router is disabled unless configured, on every supported FrameworkBundle version.
             $container->loadFromExtension('framework', [
                 'test' => true,
                 'secret' => 'change-guard-test',
-                'router' => ['enabled' => false],
             ]);
         });
     }
