@@ -6,6 +6,7 @@ namespace ChangeGuard\Command;
 
 use ChangeGuard\Console\ConsoleText;
 use ChangeGuard\File\AtomicFileWriter;
+use ChangeGuard\File\BaselineFileReader;
 use ChangeGuard\File\FileOperationException;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
@@ -24,10 +25,16 @@ final class SnapshotCommand extends Command
     public const int EXIT_OK = 0;
     public const int EXIT_ERROR = 2;
 
+    /**
+     * @param int $maxBytes largest snapshot written, in bytes: by default the largest baseline change-guard:check reads
+     *
+     * @internal the $maxBytes argument is for tests only
+     */
     public function __construct(
         private readonly RouteSnapshotCollector $collector,
         private readonly RouteSnapshotJsonEncoder $encoder,
         private readonly AtomicFileWriter $writer,
+        private readonly int $maxBytes = BaselineFileReader::MAX_BYTES,
     ) {
         parent::__construct();
     }
@@ -43,7 +50,8 @@ final class SnapshotCommand extends Command
                   <info>APP_ENV=prod php %command.full_name% baseline.json</info>
 
                 Run it in the same explicitly set environment as <info>change-guard:check</info>.
-                It exits 0 when the file is written and 2 on any error, leaving any previous file unchanged.
+                It exits 0 when the file is written and 2 on any error, leaving any previous file unchanged; a snapshot
+                larger than the baseline limit (16 MiB) that change-guard:check reads is not written.
                 HELP);
     }
 
@@ -57,7 +65,7 @@ final class SnapshotCommand extends Command
         try {
             $snapshot = $this->collector->collect();
         } catch (\Throwable $exception) {
-            $errors->writeln('<error>Error:</error> the current routes cannot be collected: '.ConsoleText::escape($exception->getMessage()));
+            $errors->writeln('<error>Error:</error> the current routes cannot be collected: '.ConsoleText::escape($exception->getMessage()), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         }
@@ -65,7 +73,14 @@ final class SnapshotCommand extends Command
         try {
             $json = $this->encoder->encode($snapshot);
         } catch (\JsonException) {
-            $errors->writeln('<error>Error:</error> the current routes cannot be encoded: a route or alias name, path, alias target or controller identifier is not valid UTF-8.');
+            $errors->writeln('<error>Error:</error> the current routes cannot be encoded: a route or alias name, path, alias target or controller identifier is not valid UTF-8.', OutputInterface::VERBOSITY_QUIET);
+
+            return self::EXIT_ERROR;
+        }
+
+        // A larger file would be refused by change-guard:check, so it is not written at all.
+        if (\strlen($json) > $this->maxBytes) {
+            $errors->writeln(\sprintf('<error>Error:</error> the snapshot file %s cannot be written: the snapshot takes %d bytes, more than the %d-byte limit of a baseline.', ConsoleText::quote($file), \strlen($json), $this->maxBytes), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         }
@@ -73,7 +88,7 @@ final class SnapshotCommand extends Command
         try {
             $this->writer->write($file, $json);
         } catch (FileOperationException $exception) {
-            $errors->writeln(\sprintf('<error>Error:</error> the snapshot file %s %s.', ConsoleText::quote($file), ConsoleText::escape($exception->reason())));
+            $errors->writeln(\sprintf('<error>Error:</error> the snapshot file %s %s.', ConsoleText::quote($file), ConsoleText::escape($exception->reason())), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         }

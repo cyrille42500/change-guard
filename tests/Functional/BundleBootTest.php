@@ -6,6 +6,7 @@ namespace ChangeGuard\Tests\Functional;
 
 use ChangeGuard\ChangeGuardBundle;
 use ChangeGuard\Tests\Fixtures\KernelLifecycle;
+use ChangeGuard\Tests\Fixtures\RouterlessTestKernel;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -48,5 +49,22 @@ final class BundleBootTest extends TestCase
 
         self::assertDirectoryDoesNotExist($first->getTempDir());
         self::assertDirectoryExists($second->getCacheDir());
+    }
+
+    public function testKernelWithoutRouterFailsWithTheRouterRequirement(): void
+    {
+        $kernel = $this->trackKernel(new RouterlessTestKernel('test', true));
+
+        try {
+            $kernel->boot();
+            self::fail('A kernel without the "router" service should not boot.');
+        } catch (\LogicException $exception) {
+            self::assertSame('ChangeGuardBundle requires the "router" service: enable FrameworkBundle with routing (framework.router), or register a "router" service implementing Symfony\Component\Routing\RouterInterface.', $exception->getMessage());
+        }
+
+        $directory = $kernel->getProjectDir();
+        self::assertDirectoryExists($directory);
+        $this->tearDownKernels();
+        self::assertDirectoryDoesNotExist($directory);
     }
 }

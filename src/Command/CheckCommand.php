@@ -66,12 +66,12 @@ final class CheckCommand extends Command
         try {
             $baseline = $this->decoder->decode($this->reader->read($file));
         } catch (FileOperationException $exception) {
-            $errors->writeln(\sprintf('<error>Error:</error> the baseline file %s %s.', ConsoleText::quote($file), ConsoleText::escape($exception->reason())));
+            $errors->writeln(\sprintf('<error>Error:</error> the baseline file %s %s.', ConsoleText::quote($file), ConsoleText::escape($exception->reason())), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         } catch (InvalidRouteSnapshotException $exception) {
             // The message names the location and the reason, never a value read from the file.
-            $errors->writeln(\sprintf('<error>Error:</error> the baseline file %s is refused. %s', ConsoleText::quote($file), ConsoleText::escape($exception->getMessage())));
+            $errors->writeln(\sprintf('<error>Error:</error> the baseline file %s is refused. %s', ConsoleText::quote($file), ConsoleText::escape($exception->getMessage())), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         }
@@ -79,7 +79,7 @@ final class CheckCommand extends Command
         try {
             $current = $this->collector->collect();
         } catch (\Throwable $exception) {
-            $errors->writeln('<error>Error:</error> the current routes cannot be collected: '.ConsoleText::escape($exception->getMessage()));
+            $errors->writeln('<error>Error:</error> the current routes cannot be collected: '.ConsoleText::escape($exception->getMessage()), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         }
@@ -94,11 +94,26 @@ final class CheckCommand extends Command
             ]);
             $this->renderer->render($report, $buffer);
         } catch (\Throwable $exception) {
-            $errors->writeln('<error>Error:</error> the comparison report cannot be produced: '.ConsoleText::escape($exception->getMessage()));
+            $errors->writeln('<error>Error:</error> the comparison report cannot be produced: '.ConsoleText::escape($exception->getMessage()), OutputInterface::VERBOSITY_QUIET);
 
             return self::EXIT_ERROR;
         }
-        $output->write($buffer->fetch(), false, OutputInterface::OUTPUT_RAW);
+
+        // Publishing can fail part way (a closed pipe, a full disk): what reached stdout cannot be taken back, so the
+        // run exits 2 and says so on stderr when stderr is a separate stream.
+        try {
+            $output->write($buffer->fetch(), false, OutputInterface::OUTPUT_RAW);
+        } catch (\Throwable $exception) {
+            if ($errors !== $output) {
+                try {
+                    $errors->writeln('<error>Error:</error> the comparison report cannot be written completely: '.ConsoleText::escape($exception->getMessage()), OutputInterface::VERBOSITY_QUIET);
+                } catch (\Throwable) {
+                    // Nothing more can be reported; the exit code still says the run failed.
+                }
+            }
+
+            return self::EXIT_ERROR;
+        }
 
         return $report->hasBreaking() ? self::EXIT_BREAKING : self::EXIT_OK;
     }

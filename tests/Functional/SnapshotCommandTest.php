@@ -20,6 +20,7 @@ use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotFactory;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonDecoder;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
+use ChangeGuard\Tests\Fixtures\BufferedConsoleOutput;
 use ChangeGuard\Tests\Fixtures\KernelLifecycle;
 use ChangeGuard\Tests\Fixtures\TestKernel;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -92,6 +93,48 @@ final class SnapshotCommandTest extends TestCase
         self::assertSame(SnapshotCommand::EXIT_ERROR, $tester->getStatusCode());
         self::assertSame('', $tester->getDisplay());
         self::assertSame("Error: {$error}\nUsage: change-guard:snapshot <file>\n", $tester->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function invalidArgv(): iterable
+    {
+        yield 'missing file argument' => [[], 'Not enough arguments (missing: "file").'];
+        yield 'too many arguments' => [['a.json', 'b.json'], 'Too many arguments to "change-guard:snapshot" command, expected arguments "file".'];
+        yield 'unknown long option' => [['a.json', '--bogus'], 'The "--bogus" option does not exist.'];
+        yield 'unknown short option' => [['a.json', '-x'], 'The "-x" option does not exist.'];
+        yield 'missing file argument under -q' => [['-q'], 'Not enough arguments (missing: "file").'];
+    }
+
+    /**
+     * @param list<string> $arguments
+     */
+    #[DataProvider('invalidArgv')]
+    public function testInvalidCommandLineExitsTwo(array $arguments, string $error): void
+    {
+        $application = new Application($this->trackKernel(new TestKernel('test', true)));
+        $application->setAutoExit(false);
+        $output = new BufferedConsoleOutput();
+
+        $code = $output->runCommandLine($application, ['change-guard:snapshot', ...$arguments]);
+
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $code);
+        self::assertSame('', $output->fetch());
+        self::assertSame("Error: {$error}\nUsage: change-guard:snapshot <file>\n", $output->fetchErrors());
+    }
+
+    public function testErrorIsShownUnderQuiet(): void
+    {
+        $application = new Application($this->kernels[0]);
+        $application->setAutoExit(false);
+        $output = new BufferedConsoleOutput();
+
+        $code = $output->runCommandLine($application, ['change-guard:snapshot', '--quiet', $this->directory.'/missing/baseline.json']);
+
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $code);
+        self::assertSame('', $output->fetch());
+        self::assertSame(\sprintf("Error: the snapshot file \"%s/missing/baseline.json\" cannot be written: its directory does not exist.\n", $this->directory), $output->fetchErrors());
     }
 
     public function testWritesTheEncoderBytesOfTheKernelRoutes(): void

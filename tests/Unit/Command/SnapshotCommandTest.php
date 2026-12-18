@@ -7,6 +7,7 @@ namespace ChangeGuard\Tests\Unit\Command;
 use ChangeGuard\Command\SnapshotCommand;
 use ChangeGuard\Console\ConsoleText;
 use ChangeGuard\File\AtomicFileWriter;
+use ChangeGuard\File\BaselineFileReader;
 use ChangeGuard\File\FileOperationException;
 use ChangeGuard\File\LocalPath;
 use ChangeGuard\Routing\Snapshot\AliasEntry;
@@ -25,6 +26,7 @@ use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeExcept
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\Output;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Routing\Route;
@@ -113,6 +115,44 @@ final class SnapshotCommandTest extends TestCase
         self::assertSame(['baseline.json'], $this->listing());
     }
 
+    public function testWritesASnapshotOfExactlyTheLimit(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('a', new Route('/a'));
+        $json = (new RouteSnapshotJsonEncoder())->encode((new RouteSnapshotFactory())->fromRouteCollection($routes));
+
+        $tester = $this->execute(new StubRouter($routes), maxBytes: \strlen($json));
+
+        self::assertSame(SnapshotCommand::EXIT_OK, $tester->getStatusCode());
+        self::assertSame($json, file_get_contents($this->directory.'/baseline.json'));
+    }
+
+    public function testRefusesASnapshotOverTheLimitAndKeepsTheExistingFile(): void
+    {
+        $routes = new RouteCollection();
+        $routes->add('a', new Route('/a'));
+        $length = \strlen((new RouteSnapshotJsonEncoder())->encode((new RouteSnapshotFactory())->fromRouteCollection($routes)));
+        file_put_contents($this->directory.'/baseline.json', 'previous');
+
+        $tester = $this->execute(new StubRouter($routes), maxBytes: $length - 1);
+
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame(\sprintf("Error: the snapshot file \"%s/baseline.json\" cannot be written: the snapshot takes %d bytes, more than the %d-byte limit of a baseline.\n", $this->directory, $length, $length - 1), $tester->getErrorOutput());
+        self::assertSame('previous', file_get_contents($this->directory.'/baseline.json'));
+        self::assertSame(['baseline.json'], $this->listing());
+    }
+
+    public function testErrorsAreShownUnderQuiet(): void
+    {
+        $tester = new CommandTester(new SnapshotCommand(new RouteSnapshotCollector(new StubRouter(new \RuntimeException('down')), new RouteSnapshotFactory()), new RouteSnapshotJsonEncoder(), new AtomicFileWriter()));
+
+        $tester->execute(['file' => $this->directory.'/baseline.json'], ['capture_stderr_separately' => true, 'verbosity' => OutputInterface::VERBOSITY_QUIET]);
+
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $tester->getStatusCode());
+        self::assertSame("Error: the current routes cannot be collected: down\n", $tester->getErrorOutput());
+    }
+
     public function testConsoleExceptionFromExecutionIsNotTakenForAnInputError(): void
     {
         $command = new SnapshotCommand(new RouteSnapshotCollector(new StubRouter(new RouteCollection()), new RouteSnapshotFactory()), new RouteSnapshotJsonEncoder(), new AtomicFileWriter());
@@ -135,9 +175,9 @@ final class SnapshotCommandTest extends TestCase
         self::assertSame("Error: Not enough arguments (missing: \"file\").\nUsage: change-guard:snapshot <file>\n", $output->fetch());
     }
 
-    private function execute(RouterInterface $router, AtomicFileWriter $writer = new AtomicFileWriter()): CommandTester
+    private function execute(RouterInterface $router, AtomicFileWriter $writer = new AtomicFileWriter(), int $maxBytes = BaselineFileReader::MAX_BYTES): CommandTester
     {
-        $command = new SnapshotCommand(new RouteSnapshotCollector($router, new RouteSnapshotFactory()), new RouteSnapshotJsonEncoder(), $writer);
+        $command = new SnapshotCommand(new RouteSnapshotCollector($router, new RouteSnapshotFactory()), new RouteSnapshotJsonEncoder(), $writer, $maxBytes);
         $tester = new CommandTester($command);
         $tester->execute(['file' => $this->directory.'/baseline.json'], ['capture_stderr_separately' => true]);
 

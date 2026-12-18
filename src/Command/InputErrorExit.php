@@ -34,7 +34,7 @@ trait InputErrorExit
             $errors->writeln([
                 '<error>Error:</error> '.ConsoleText::escape($exception->getMessage()),
                 'Usage: '.ConsoleText::escape($this->getName().' '.$this->getNativeDefinition()->getSynopsis(true)),
-            ]);
+            ], OutputInterface::VERBOSITY_QUIET);
 
             return 2;
         } finally {

@@ -31,6 +31,8 @@ use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotFactory;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonDecoder;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
+use ChangeGuard\Tests\Fixtures\BufferedConsoleOutput;
+use ChangeGuard\Tests\Fixtures\FixtureController;
 use ChangeGuard\Tests\Fixtures\KernelLifecycle;
 use ChangeGuard\Tests\Fixtures\TestKernel;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -38,6 +40,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -166,6 +169,69 @@ final class CheckCommandTest extends TestCase
         self::assertSame('', $tester->getErrorOutput());
     }
 
+    public function testNoticesOnlyExitZero(): void
+    {
+        $this->editBaseline(static function (\stdClass $document): void {
+            self::route($document, 'fixture_show')->controller = (object) ['status' => 'unsupported', 'kind' => 'closure'];
+        });
+
+        $tester = $this->check($this->baseline);
+
+        self::assertSame(CheckCommand::EXIT_OK, $tester->getStatusCode());
+        self::assertStringContainsString(<<<'TXT'
+            Findings:
+              No route contract change detected.
+
+            Notices:
+              CONTROLLER_UNVERIFIABLE (1):
+                "fixture_show": The controller cannot be compared: it is recorded as unsupported (closure) in the baseline and known in the current snapshot.
+
+            TXT, $tester->getDisplay());
+        self::assertStringContainsString('Summary: 0 breaking, 0 warning, 0 info, 1 notice.', $tester->getDisplay());
+        self::assertSame('', $tester->getErrorOutput());
+    }
+
+    public function testChangedKnownControllerIsAWarningAndExitsZero(): void
+    {
+        $this->editBaseline(static function (\stdClass $document): void {
+            self::route($document, 'fixture_submit')->controller = (object) ['status' => 'known', 'identifier' => 'App\\Controller\\OldController::submit'];
+        });
+
+        $tester = $this->check($this->baseline);
+
+        self::assertSame(CheckCommand::EXIT_OK, $tester->getStatusCode());
+        self::assertStringContainsString(\sprintf(<<<'TXT'
+              [WARNING] ROUTE_005 "fixture_submit": Controller changed.
+                  before: "App\\Controller\\OldController::submit"
+                  after: "%s::show"
+
+            TXT, str_replace('\\', '\\\\', FixtureController::class)), $tester->getDisplay());
+        self::assertStringContainsString('Summary: 0 breaking, 1 warning, 0 info, 0 notices.', $tester->getDisplay());
+    }
+
+    public function testErrorIsShownUnderQuiet(): void
+    {
+        $tester = new CommandTester($this->application->find('change-guard:check'));
+        $tester->execute(['file' => $this->baseline.'.missing'], ['capture_stderr_separately' => true, 'verbosity' => OutputInterface::VERBOSITY_QUIET]);
+
+        self::assertSame(CheckCommand::EXIT_ERROR, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame(\sprintf("Error: the baseline file \"%s.missing\" cannot be read: it does not exist.\n", $this->baseline), $tester->getErrorOutput());
+    }
+
+    public function testReportIsSuppressedUnderQuietEvenWhenBreaking(): void
+    {
+        $this->editBaseline(static function (\stdClass $document): void {
+            self::route($document, 'fixture_submit')->methods = (object) ['restricted' => true, 'allowed' => ['DELETE', 'POST', 'PUT']];
+        });
+        $tester = new CommandTester($this->application->find('change-guard:check'));
+        $tester->execute(['file' => $this->baseline], ['capture_stderr_separately' => true, 'verbosity' => OutputInterface::VERBOSITY_QUIET]);
+
+        self::assertSame(CheckCommand::EXIT_BREAKING, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame('', $tester->getErrorOutput());
+    }
+
     public function testHostileRouteNameIsPrintedEscapedOnOneLine(): void
     {
         $this->editBaseline(static function (\stdClass $document): void {
@@ -286,6 +352,35 @@ final class CheckCommandTest extends TestCase
         self::assertSame(CheckCommand::EXIT_ERROR, $tester->getStatusCode());
         self::assertSame('', $tester->getDisplay());
         self::assertSame("Error: {$error}\nUsage: change-guard:check <file>\n", $tester->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function invalidArgv(): iterable
+    {
+        yield 'missing file argument' => [[], 'Not enough arguments (missing: "file").'];
+        yield 'too many arguments' => [['a.json', 'b.json'], 'Too many arguments to "change-guard:check" command, expected arguments "file".'];
+        yield 'unknown long option' => [['a.json', '--bogus'], 'The "--bogus" option does not exist.'];
+        yield 'unknown short option' => [['a.json', '-x'], 'The "-x" option does not exist.'];
+        yield 'missing file argument under --quiet' => [['--quiet'], 'Not enough arguments (missing: "file").'];
+    }
+
+    /**
+     * @param list<string> $arguments
+     */
+    #[DataProvider('invalidArgv')]
+    public function testInvalidCommandLineExitsTwo(array $arguments, string $error): void
+    {
+        $application = new Application($this->trackKernel(new TestKernel('test', true)));
+        $application->setAutoExit(false);
+        $output = new BufferedConsoleOutput();
+
+        $code = $output->runCommandLine($application, ['change-guard:check', ...$arguments]);
+
+        self::assertSame(CheckCommand::EXIT_ERROR, $code);
+        self::assertSame('', $output->fetch());
+        self::assertSame("Error: {$error}\nUsage: change-guard:check <file>\n", $output->fetchErrors());
     }
 
     private function check(string $path): CommandTester
