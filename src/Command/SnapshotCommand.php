@@ -93,14 +93,28 @@ final class SnapshotCommand extends Command
             return self::EXIT_ERROR;
         }
 
-        $output->writeln(\sprintf(
-            'Route snapshot written to %s: %d %s, %d %s.',
-            ConsoleText::quote($file),
-            \count($snapshot->routes),
-            1 === \count($snapshot->routes) ? 'route' : 'routes',
-            \count($snapshot->aliases),
-            1 === \count($snapshot->aliases) ? 'alias' : 'aliases',
-        ));
+        // The file is already in place: a confirmation that cannot be printed still fails the run, as the caller
+        // cannot tell it succeeded, and stderr says the file was written.
+        try {
+            $output->writeln(\sprintf(
+                'Route snapshot written to %s: %d %s, %d %s.',
+                ConsoleText::quote($file),
+                \count($snapshot->routes),
+                1 === \count($snapshot->routes) ? 'route' : 'routes',
+                \count($snapshot->aliases),
+                1 === \count($snapshot->aliases) ? 'alias' : 'aliases',
+            ));
+        } catch (\Throwable $exception) {
+            if ($errors !== $output) {
+                try {
+                    $errors->writeln(\sprintf('<error>Error:</error> the snapshot file %s was written, but the confirmation cannot be printed: %s', ConsoleText::quote($file), ConsoleText::escape($exception->getMessage())), OutputInterface::VERBOSITY_QUIET);
+                } catch (\Throwable) {
+                    // Nothing more can be reported; the exit code still says the run failed.
+                }
+            }
+
+            return self::EXIT_ERROR;
+        }
 
         return self::EXIT_OK;
     }

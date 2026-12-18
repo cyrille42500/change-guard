@@ -18,14 +18,12 @@ use ChangeGuard\Routing\Snapshot\RouteSnapshot;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotFactory;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
+use ChangeGuard\Tests\Fixtures\BufferedConsoleOutput;
 use ChangeGuard\Tests\Fixtures\StubRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\Output;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
@@ -153,26 +151,16 @@ final class SnapshotCommandTest extends TestCase
         self::assertSame("Error: the current routes cannot be collected: down\n", $tester->getErrorOutput());
     }
 
-    public function testConsoleExceptionFromExecutionIsNotTakenForAnInputError(): void
+    public function testConfirmationThatCannotBePrintedExitsTwoAndSaysTheFileIsWritten(): void
     {
         $command = new SnapshotCommand(new RouteSnapshotCollector(new StubRouter(new RouteCollection()), new RouteSnapshotFactory()), new RouteSnapshotJsonEncoder(), new AtomicFileWriter());
-        $failingOutput = new class extends Output {
-            protected function doWrite(string $message, bool $newline): void
-            {
-                throw new ConsoleRuntimeException('The output cannot be written.');
-            }
-        };
+        $output = new BufferedConsoleOutput(failingStdout: true);
 
-        try {
-            $command->run(new ArrayInput(['file' => $this->directory.'/baseline.json']), $failingOutput);
-            self::fail('The console exception raised while executing was not rethrown.');
-        } catch (ConsoleRuntimeException $exception) {
-            self::assertSame('The output cannot be written.', $exception->getMessage());
-        }
+        $code = $command->run(new ArrayInput(['file' => $this->directory.'/baseline.json']), $output);
 
-        $output = new BufferedOutput();
-        self::assertSame(SnapshotCommand::EXIT_ERROR, $command->run(new ArrayInput([]), $output));
-        self::assertSame("Error: Not enough arguments (missing: \"file\").\nUsage: change-guard:snapshot <file>\n", $output->fetch());
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $code);
+        self::assertSame(['baseline.json'], $this->listing());
+        self::assertSame(\sprintf("Error: the snapshot file %s was written, but the confirmation cannot be printed: Broken pipe <error>x</error>\n", ConsoleText::quote($this->directory.'/baseline.json')), $output->fetchErrors());
     }
 
     private function execute(RouterInterface $router, AtomicFileWriter $writer = new AtomicFileWriter(), int $maxBytes = BaselineFileReader::MAX_BYTES): CommandTester
