@@ -38,6 +38,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
 #[CoversClass(CheckCommand::class)]
@@ -256,6 +257,35 @@ final class CheckCommandTest extends TestCase
 
         self::assertSame(CheckCommand::EXIT_ERROR, $tester->getStatusCode());
         self::assertSame(\sprintf("Error: the baseline file \"%s\" is refused. Invalid route snapshot at \"<error>\\u001b\\u202e\": is not allowed.\n", $this->baseline), $tester->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidInputs(): iterable
+    {
+        yield 'missing file argument' => [[], 'Not enough arguments (missing: "file").'];
+        yield 'unknown option' => [['file' => 'baseline.json', '--bogus' => true], 'The "--bogus" option does not exist.'];
+        yield 'extra argument' => [['file' => 'baseline.json', 'extra' => 'value'], 'The "extra" argument does not exist.'];
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('invalidInputs')]
+    public function testInvalidInputThroughTheApplicationExitsTwo(array $parameters, string $error): void
+    {
+        // A kernel booted inside the run, so its logger follows the run's verbosity.
+        $application = new Application($this->trackKernel(new TestKernel('test', true)));
+        $application->setAutoExit(false);
+        $application->setCatchExceptions(true);
+        $tester = new ApplicationTester($application);
+
+        $tester->run(['command' => 'change-guard:check', ...$parameters], ['capture_stderr_separately' => true]);
+
+        self::assertSame(CheckCommand::EXIT_ERROR, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame("Error: {$error}\nUsage: change-guard:check <file>\n", $tester->getErrorOutput());
     }
 
     private function check(string $path): CommandTester

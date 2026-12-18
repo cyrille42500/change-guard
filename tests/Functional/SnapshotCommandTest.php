@@ -23,9 +23,11 @@ use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
 use ChangeGuard\Tests\Fixtures\KernelLifecycle;
 use ChangeGuard\Tests\Fixtures\TestKernel;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\ApplicationTester;
 use Symfony\Component\Console\Tester\CommandTester;
 
 #[CoversClass(SnapshotCommand::class)]
@@ -62,6 +64,34 @@ final class SnapshotCommandTest extends TestCase
 
         self::assertTrue($application->has('change-guard:snapshot'));
         self::assertTrue($application->has('change-guard:check'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidInputs(): iterable
+    {
+        yield 'missing file argument' => [[], 'Not enough arguments (missing: "file").'];
+        yield 'unknown option' => [['file' => 'baseline.json', '--bogus' => true], 'The "--bogus" option does not exist.'];
+        yield 'extra argument' => [['file' => 'baseline.json', 'extra' => 'value'], 'The "extra" argument does not exist.'];
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    #[DataProvider('invalidInputs')]
+    public function testInvalidInputThroughTheApplicationExitsTwo(array $parameters, string $error): void
+    {
+        $application = new Application($this->kernels[0]);
+        $application->setAutoExit(false);
+        $application->setCatchExceptions(true);
+        $tester = new ApplicationTester($application);
+
+        $tester->run(['command' => 'change-guard:snapshot', ...$parameters], ['capture_stderr_separately' => true]);
+
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertSame("Error: {$error}\nUsage: change-guard:snapshot <file>\n", $tester->getErrorOutput());
     }
 
     public function testWritesTheEncoderBytesOfTheKernelRoutes(): void

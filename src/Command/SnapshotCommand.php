@@ -19,6 +19,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'change-guard:snapshot', description: 'Write the current routes to a route snapshot file')]
 final class SnapshotCommand extends Command
 {
+    use InputErrorExit;
+
     public const int EXIT_OK = 0;
     public const int EXIT_ERROR = 2;
 
@@ -47,6 +49,7 @@ final class SnapshotCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $this->inputAccepted();
         $file = $input->getArgument('file');
         \assert(\is_string($file));
         $errors = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;

@@ -21,6 +21,10 @@ use ChangeGuard\Tests\Fixtures\StubRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Exception\RuntimeException as ConsoleRuntimeException;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\Output;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Routing\Route;
@@ -107,6 +111,28 @@ final class SnapshotCommandTest extends TestCase
         self::assertSame(\sprintf("Error: the snapshot file \"%s/baseline.json\" cannot be written: it cannot be replaced.\n", $this->directory), $tester->getErrorOutput());
         self::assertSame('previous', file_get_contents($this->directory.'/baseline.json'));
         self::assertSame(['baseline.json'], $this->listing());
+    }
+
+    public function testConsoleExceptionFromExecutionIsNotTakenForAnInputError(): void
+    {
+        $command = new SnapshotCommand(new RouteSnapshotCollector(new StubRouter(new RouteCollection()), new RouteSnapshotFactory()), new RouteSnapshotJsonEncoder(), new AtomicFileWriter());
+        $failingOutput = new class extends Output {
+            protected function doWrite(string $message, bool $newline): void
+            {
+                throw new ConsoleRuntimeException('The output cannot be written.');
+            }
+        };
+
+        try {
+            $command->run(new ArrayInput(['file' => $this->directory.'/baseline.json']), $failingOutput);
+            self::fail('The console exception raised while executing was not rethrown.');
+        } catch (ConsoleRuntimeException $exception) {
+            self::assertSame('The output cannot be written.', $exception->getMessage());
+        }
+
+        $output = new BufferedOutput();
+        self::assertSame(SnapshotCommand::EXIT_ERROR, $command->run(new ArrayInput([]), $output));
+        self::assertSame("Error: Not enough arguments (missing: \"file\").\nUsage: change-guard:snapshot <file>\n", $output->fetch());
     }
 
     private function execute(RouterInterface $router, AtomicFileWriter $writer = new AtomicFileWriter()): CommandTester

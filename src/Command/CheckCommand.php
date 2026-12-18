@@ -23,6 +23,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'change-guard:check', description: 'Compare a trusted route snapshot baseline with the current routes')]
 final class CheckCommand extends Command
 {
+    use InputErrorExit;
+
     public const int EXIT_OK = 0;
     public const int EXIT_BREAKING = 1;
     public const int EXIT_ERROR = 2;
@@ -49,13 +51,14 @@ final class CheckCommand extends Command
                   <info>APP_ENV=prod php %command.full_name% baseline.json</info>
 
                 Run it in the same explicitly set environment as the snapshot. It exits 0 when no finding is
-                breaking, 1 when at least one is, and 2 when the baseline or the current routes cannot be read or the
-                report cannot be produced.
+                breaking, 1 when at least one is, and 2 when its arguments or options are invalid, the baseline or the
+                current routes cannot be read, or the report cannot be produced.
                 HELP);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $this->inputAccepted();
         $file = $input->getArgument('file');
         \assert(\is_string($file));
         $errors = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
