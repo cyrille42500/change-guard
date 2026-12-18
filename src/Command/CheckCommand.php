@@ -16,6 +16,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -48,7 +49,8 @@ final class CheckCommand extends Command
                   <info>APP_ENV=prod php %command.full_name% baseline.json</info>
 
                 Run it in the same explicitly set environment as the snapshot. It exits 0 when no finding is
-                breaking, 1 when at least one is, and 2 when the baseline or the current routes cannot be read.
+                breaking, 1 when at least one is, and 2 when the baseline or the current routes cannot be read or the
+                report cannot be produced.
                 HELP);
     }
 
@@ -79,13 +81,21 @@ final class CheckCommand extends Command
             return self::EXIT_ERROR;
         }
 
-        $report = $this->comparator->compare($baseline, $current);
+        // The report is rendered aside, so a failure leaves stdout empty and exits 2, never 1 as if breaking.
+        try {
+            $report = $this->comparator->compare($baseline, $current);
+            $buffer = new BufferedOutput($output->getVerbosity(), $output->isDecorated(), clone $output->getFormatter());
+            $buffer->writeln([
+                \sprintf('Route contract check of baseline %s against environment %s', ConsoleText::quote($file), ConsoleText::quote($this->environment)),
+                '',
+            ]);
+            $this->renderer->render($report, $buffer);
+        } catch (\Throwable $exception) {
+            $errors->writeln('<error>Error:</error> the comparison report cannot be produced: '.ConsoleText::escape($exception->getMessage()));
 
-        $output->writeln([
-            \sprintf('Route contract check of baseline %s against environment %s', ConsoleText::quote($file), ConsoleText::quote($this->environment)),
-            '',
-        ]);
-        $this->renderer->render($report, $output);
+            return self::EXIT_ERROR;
+        }
+        $output->write($buffer->fetch(), false, OutputInterface::OUTPUT_RAW);
 
         return $report->hasBreaking() ? self::EXIT_BREAKING : self::EXIT_OK;
     }

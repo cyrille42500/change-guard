@@ -100,14 +100,14 @@ Findings are listed in report order (see [Route comparison](#route-comparison)),
 | --- | --- | --- |
 | 0 | The snapshot file is written. | No finding is BREAKING (INFO, WARNING and notices are allowed). |
 | 1 | Not used. | At least one finding is BREAKING. |
-| 2 | The routes cannot be collected or encoded (for example a path that is not valid UTF-8), or the file cannot be written (for example a missing directory, a path that is a directory or a non-local path). | The baseline is missing, not a regular file, empty, larger than 16 MiB, not a local path, or refused by the decoder (invalid JSON, another format or version, unexpected shape), or the current routes cannot be collected. |
+| 2 | The routes cannot be collected or encoded (for example a path that is not valid UTF-8), or the file cannot be written (for example a missing directory, a path that is a directory or a non-local path). | The baseline is missing, not a regular file, empty, larger than 16 MiB, not a local path, or refused by the decoder (invalid JSON, another format or version, unexpected shape), the current routes cannot be collected, or the report cannot be produced. |
 
 Errors are written to standard error, and on exit 2 no report is printed. An error about a refused baseline names the offending location and the reason, never a value read from the file.
 
 ### Files
 
 - Both commands accept only local paths, relative or absolute (a Windows drive letter such as `C:\` included). A path that starts with a scheme of two characters or more followed by `:`, such as `http://`, `phar://`, `php://` or `data:`, is refused, so the commands never open a network or archive stream. They make no network call.
-- The snapshot is written to a temporary file in the target directory, then renamed onto the target: on POSIX file systems a reader sees either the previous file or the complete new one. On any failure the temporary file is removed and a previous file at the path is left unchanged. An existing file is replaced; the new file gets the default permissions of a new file.
+- The snapshot is written to a temporary file in the target directory, then renamed onto the target: on POSIX file systems a reader sees either the previous file or the complete new one. On any failure the temporary file is removed and a previous file at the path is left unchanged. An existing regular file is replaced and keeps its permission bits (owner and group become those of the writing user); a new file gets the default permissions of a new file. A symbolic link at the path is replaced by a regular file, and its target is left unchanged.
 - The baseline is read up to a cap of 16 MiB (`BaselineFileReader::MAX_BYTES`); a larger file is refused without being read further.
 
 ### Same environment
