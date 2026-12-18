@@ -74,4 +74,73 @@ final class AliasResolverTest extends TestCase
 
         self::assertSame(AliasResolution::CYCLE, (new AliasResolver())->resolve($snapshot, 'self')->failure);
     }
+
+    /**
+     * Chains are resolved once per snapshot, so a long chain stays linear; every alias on it gets the outcome of its end.
+     */
+    #[DataProvider('longChainEnds')]
+    public function testResolvesEveryAliasOfALongChain(?string $route, ?string $failure): void
+    {
+        $length = 5000;
+        $routes = ['home' => new RouteEntry('/', HttpMethods::unrestricted(), ControllerReference::absent())];
+        $aliases = [];
+        for ($index = 0; $index < $length; ++$index) {
+            // Names sort so that the snapshot lists the chain head first, its end last.
+            $aliases[\sprintf('chain_%05d', $index)] = new AliasEntry(\sprintf('chain_%05d', $index + 1), false);
+        }
+        $end = \sprintf('chain_%05d', $length);
+        $aliases[$end] = match ($failure) {
+            null => new AliasEntry('home', true),
+            AliasResolution::MISSING_TARGET => new AliasEntry('missing', false),
+            default => new AliasEntry('chain_02500', false),
+        };
+        $snapshot = new RouteSnapshot($routes, $aliases, ['home']);
+        $resolver = new AliasResolver();
+
+        $outcomes = [];
+        foreach ([...array_reverse(array_keys($aliases)), ...array_keys($aliases)] as $name) {
+            $resolution = $resolver->resolve($snapshot, (string) $name);
+            $outcomes[$resolution->route.'|'.$resolution->failure] = ($outcomes[$resolution->route.'|'.$resolution->failure] ?? 0) + 1;
+        }
+
+        self::assertSame([$route.'|'.$failure => 2 * ($length + 1)], $outcomes);
+        self::assertSame('home', $resolver->resolve($snapshot, 'home')->route);
+        self::assertSame(AliasResolution::MISSING_NAME, $resolver->resolve($snapshot, 'missing')->failure);
+    }
+
+    /**
+     * @return iterable<string, array{?string, ?string}>
+     */
+    public static function longChainEnds(): iterable
+    {
+        yield 'ends at a route' => ['home', null];
+        yield 'ends at a missing target' => [null, AliasResolution::MISSING_TARGET];
+        yield 'ends in a cycle back to its middle' => [null, AliasResolution::CYCLE];
+    }
+
+    public function testCycleReachedFromTailsListedBeforeAndAfterIt(): void
+    {
+        $snapshot = new RouteSnapshot([], [
+            'a_tail' => new AliasEntry('m_loop', false),
+            'm_loop' => new AliasEntry('n_loop', false),
+            'n_loop' => new AliasEntry('m_loop', false),
+            'z_tail' => new AliasEntry('a_tail', false),
+        ], []);
+        $resolver = new AliasResolver();
+
+        foreach (['a_tail', 'm_loop', 'n_loop', 'z_tail'] as $name) {
+            self::assertSame(AliasResolution::CYCLE, $resolver->resolve($snapshot, $name)->failure);
+        }
+    }
+
+    public function testResolutionsOfDifferentSnapshotsDoNotMix(): void
+    {
+        $resolver = new AliasResolver();
+        $first = new RouteSnapshot(['a' => new RouteEntry('/', HttpMethods::unrestricted(), ControllerReference::absent())], ['x' => new AliasEntry('a', true)], ['a']);
+        $second = new RouteSnapshot([], ['x' => new AliasEntry('a', false)], []);
+
+        self::assertSame('a', $resolver->resolve($first, 'x')->route);
+        self::assertSame(AliasResolution::MISSING_TARGET, $resolver->resolve($second, 'x')->failure);
+        self::assertSame('a', $resolver->resolve($first, 'x')->route);
+    }
 }

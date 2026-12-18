@@ -228,7 +228,41 @@ final class RouteSnapshotComparatorTest extends TestCase
         $report = self::compare($baseline, $current);
 
         self::assertSame([['ROUTE_002', 'BREAKING', 'legacy', 'Name no longer resolves to a route.', 'target', null]], self::findings($report));
-        self::assertSame([['CURRENT_ALIAS_UNRESOLVED', 'legacy', 'The alias does not resolve to a route in the current snapshot (cycle).']], self::notices($report));
+        self::assertSame([
+            ['CURRENT_ALIAS_UNRESOLVED', 'legacy', 'The alias does not resolve to a route in the current snapshot (cycle).'],
+            ['CURRENT_ALIAS_UNRESOLVED', 'loop', 'The alias does not resolve to a route in the current snapshot (cycle).'],
+        ], self::notices($report));
+    }
+
+    public function testUnresolvableCurrentOnlyAliasesGiveOnlyANotice(): void
+    {
+        $baseline = self::snapshot(['a' => new Route('/a')]);
+        $current = self::snapshot(['a' => new Route('/a')], ['fine' => 'a', 'ghost' => 'missing', 'into_loop' => 'loop', 'loop' => 'loop_back', 'loop_back' => 'loop']);
+
+        $report = self::compare($baseline, $current);
+
+        self::assertSame([], self::findings($report));
+        self::assertSame([
+            ['CURRENT_ALIAS_UNRESOLVED', 'ghost', 'The alias does not resolve to a route in the current snapshot (missing target).'],
+            ['CURRENT_ALIAS_UNRESOLVED', 'into_loop', 'The alias does not resolve to a route in the current snapshot (cycle).'],
+            ['CURRENT_ALIAS_UNRESOLVED', 'loop', 'The alias does not resolve to a route in the current snapshot (cycle).'],
+            ['CURRENT_ALIAS_UNRESOLVED', 'loop_back', 'The alias does not resolve to a route in the current snapshot (cycle).'],
+        ], self::notices($report));
+        self::assertFalse($report->hasBreaking());
+    }
+
+    public function testAliasUnresolvedOnBothSidesGivesOneNoticePerSideAndNoFinding(): void
+    {
+        $baseline = self::snapshot(['a' => new Route('/a')], ['ghost' => 'missing']);
+        $current = self::snapshot(['a' => new Route('/a')], ['ghost' => 'other_missing']);
+
+        $report = self::compare($baseline, $current);
+
+        self::assertSame([], self::findings($report));
+        self::assertSame([
+            ['BASELINE_ALIAS_UNRESOLVED', 'ghost', 'The alias does not resolve to a route in the baseline (missing target), so it is not compared.'],
+            ['CURRENT_ALIAS_UNRESOLVED', 'ghost', 'The alias does not resolve to a route in the current snapshot (missing target).'],
+        ], self::notices($report));
     }
 
     public function testAliasAlreadyUnresolvedInTheBaselineOnlyGivesANotice(): void

@@ -30,6 +30,15 @@ final readonly class RouteSnapshotComparator
             }
         }
 
+        // Every unresolvable current alias gets a notice, whether or not the baseline knew the name.
+        foreach (array_keys($current->aliases) as $name) {
+            $name = (string) $name;
+            $after = $this->resolver->resolve($current, $name);
+            if (null === $after->route) {
+                $notices[] = new Notice(Notice::CURRENT_ALIAS_UNRESOLVED, $name, \sprintf('The alias does not resolve to a route in the current snapshot (%s).', $after->failure));
+            }
+        }
+
         /** @var list<array{string, string, string}> $pairs name, baseline route, current route */
         $pairs = [];
         foreach (self::names($baseline) as $name) {
@@ -42,9 +51,6 @@ final readonly class RouteSnapshotComparator
             $after = $this->resolver->resolve($current, $name);
             if (null === $after->route) {
                 $findings[] = new Finding(Finding::ROUTE_REMOVED, Severity::BREAKING, $name, 'Name no longer resolves to a route.', before: $before->route);
-                if (\array_key_exists($name, $current->aliases)) {
-                    $notices[] = new Notice(Notice::CURRENT_ALIAS_UNRESOLVED, $name, \sprintf('The alias does not resolve to a route in the current snapshot (%s).', $after->failure));
-                }
                 continue;
             }
 
