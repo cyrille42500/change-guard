@@ -37,11 +37,13 @@ final class JsonDuplicateMemberDetector
                     $top = \count($stack) - 1;
                     $name = json_decode(substr($json, $offset, $end - $offset + 1), false, 1, \JSON_THROW_ON_ERROR);
                     \assert(\is_string($name));
-                    if (isset($stack[$top]['names'][$name])) {
-                        return [...array_column(\array_slice($stack, 0, $top), 'at'), $name];
+                    $frame = $stack[$top];
+                    if (isset($frame['names'][$name])) {
+                        return [...array_map(static fn (array $parent): int|string => $parent['at'], \array_slice($stack, 0, $top)), $name];
                     }
-                    $stack[$top]['names'][$name] = true;
-                    $stack[$top]['at'] = $name;
+                    $frame['names'][$name] = true;
+                    $frame['at'] = $name;
+                    $stack[$top] = $frame;
                     $expectName = false;
                 }
                 $offset = $end;
