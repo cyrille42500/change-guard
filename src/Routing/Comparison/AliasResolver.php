@@ -43,28 +43,34 @@ final class AliasResolver
             // Follow the chain until a name already resolved, a missing target or a name met earlier on this chain;
             // every alias on the chain then shares that outcome, so no alias is followed twice.
             $chain = [];
-            $name = (string) $start;
-            while (true) {
-                if (isset($resolutions[$name])) {
-                    $outcome = $resolutions[$name];
-                    break;
-                }
-                if (!\array_key_exists($name, $snapshot->aliases)) {
-                    $outcome = AliasResolution::unresolved(AliasResolution::MISSING_TARGET);
-                    break;
-                }
-                if (isset($chain[$name])) {
-                    $outcome = AliasResolution::unresolved(AliasResolution::CYCLE);
-                    break;
-                }
-                $chain[$name] = true;
-                $name = $snapshot->aliases[$name]->target;
-            }
+            $outcome = self::follow($snapshot, (string) $start, $resolutions, $chain);
             foreach (array_keys($chain) as $alias) {
                 $resolutions[$alias] = $outcome;
             }
         }
 
         return $resolutions;
+    }
+
+    /**
+     * Follows aliases from a name until a name already resolved, a missing target or a name met earlier on the chain.
+     *
+     * @param array<array-key, AliasResolution> $resolutions
+     * @param array<string, true>               $chain       filled with the aliases followed, in order
+     */
+    private static function follow(RouteSnapshot $snapshot, string $name, array $resolutions, array &$chain): AliasResolution
+    {
+        while (!isset($resolutions[$name])) {
+            if (!\array_key_exists($name, $snapshot->aliases)) {
+                return AliasResolution::unresolved(AliasResolution::MISSING_TARGET);
+            }
+            if (isset($chain[$name])) {
+                return AliasResolution::unresolved(AliasResolution::CYCLE);
+            }
+            $chain[$name] = true;
+            $name = $snapshot->aliases[$name]->target;
+        }
+
+        return $resolutions[$name];
     }
 }
