@@ -38,7 +38,7 @@ Tested combinations, each verified by a job of the [CI matrix](.github/workflows
 | 8.6 | 8.1.* | highest |
 | 8.6 | 8.2.* | highest |
 
-A separate `Coverage (PHP 8.6 / Symfony 8.2)` job runs the tests with pcov on the highest dependencies of the Symfony 8.2 line, after a blocking `composer audit`, and adds the coverage summary to the job summary. A test that runs source code not listed in its `CoversClass` or `UsesClass` attributes fails that job; `composer test:coverage` runs the same locally with pcov or Xdebug.
+A `Locked dependencies (PHP 8.4)` job installs the committed `composer.lock` as is, runs a blocking `composer audit`, static analysis and the tests, so the versions contributors install are verified on the lowest supported PHP. A separate `Coverage (PHP 8.6 / Symfony 8.2)` job runs the tests with pcov on the highest dependencies of the Symfony 8.2 line, after a blocking `composer audit`, and adds the coverage summary to the job summary. A test that runs source code not listed in its `CoversClass` or `UsesClass` attributes fails that job; `composer test:coverage` runs the same locally with pcov or Xdebug.
 
 Other combinations allowed by `composer.json` are not verified.
 

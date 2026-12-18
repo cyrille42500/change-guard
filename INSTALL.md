@@ -14,7 +14,7 @@ cd change-guard
 composer install
 ```
 
-`composer.lock` is not committed: Composer resolves the newest Symfony release allowed by `composer.json` (`^7.4 || ^8.0`) for your PHP version.
+`composer.lock` is committed, so every contributor installs the same versions: the newest releases allowed by `composer.json` that run on PHP 8.4.1 and newer (the Symfony 8.2 line at the time of writing). The CI matrix re-resolves the dependencies for each tested PHP and Symfony combination, and a `Locked dependencies (PHP 8.4)` job installs this lock as is. To change a dependency, use `composer require` or `composer update <package>` and commit the updated `composer.lock`; after pulling a change to `composer.json`, run `composer install`.
 
 ## Composer scripts
 
