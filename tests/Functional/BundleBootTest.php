@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace ChangeGuard\Tests\Functional;
 
 use ChangeGuard\ChangeGuardBundle;
-use ChangeGuard\Tests\Fixtures\TestKernel;
+use ChangeGuard\Tests\Fixtures\KernelLifecycle;
+use ChangeGuard\Tests\Fixtures\RouterlessTestKernel;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -13,29 +14,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ChangeGuardBundle::class)]
 final class BundleBootTest extends TestCase
 {
-    /** @var list<TestKernel> */
-    private array $kernels = [];
-
-    private mixed $exceptionHandler = null;
-
-    protected function setUp(): void
-    {
-        $this->exceptionHandler = self::currentExceptionHandler();
-    }
-
-    protected function tearDown(): void
-    {
-        foreach ($this->kernels as $kernel) {
-            $kernel->shutdown();
-            $kernel->removeTempDir();
-        }
-        $this->kernels = [];
-
-        // Some Symfony versions leave the ErrorHandler's exception handler registered after boot.
-        while (null !== ($handler = self::currentExceptionHandler()) && $handler !== $this->exceptionHandler) {
-            restore_exception_handler();
-        }
-    }
+    use KernelLifecycle;
 
     public function testBundleBootsInKernel(): void
     {
@@ -72,20 +51,20 @@ final class BundleBootTest extends TestCase
         self::assertDirectoryExists($second->getCacheDir());
     }
 
-    private function bootKernel(): TestKernel
+    public function testKernelWithoutRouterFailsWithTheRouterRequirement(): void
     {
-        $kernel = new TestKernel('test', true);
-        $this->kernels[] = $kernel;
-        $kernel->boot();
+        $kernel = $this->trackKernel(new RouterlessTestKernel('test', true));
 
-        return $kernel;
-    }
+        try {
+            $kernel->boot();
+            self::fail('A kernel without the "router" service should not boot.');
+        } catch (\LogicException $exception) {
+            self::assertSame('ChangeGuardBundle requires the "router" service: enable FrameworkBundle with routing (framework.router), or register a "router" service implementing Symfony\Component\Routing\RouterInterface.', $exception->getMessage());
+        }
 
-    private static function currentExceptionHandler(): ?callable
-    {
-        $handler = set_exception_handler(null);
-        restore_exception_handler();
-
-        return $handler;
+        $directory = $kernel->getProjectDir();
+        self::assertDirectoryExists($directory);
+        $this->tearDownKernels();
+        self::assertDirectoryDoesNotExist($directory);
     }
 }
