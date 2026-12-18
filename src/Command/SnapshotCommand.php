@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChangeGuard\Command;
+
+use ChangeGuard\Console\ConsoleText;
+use ChangeGuard\File\AtomicFileWriter;
+use ChangeGuard\File\FileOperationException;
+use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
+use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputArgument;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+#[AsCommand(name: 'change-guard:snapshot', description: 'Write the current routes to a route snapshot file')]
+final class SnapshotCommand extends Command
+{
+    public const int EXIT_OK = 0;
+    public const int EXIT_ERROR = 2;
+
+    public function __construct(
+        private readonly RouteSnapshotCollector $collector,
+        private readonly RouteSnapshotJsonEncoder $encoder,
+        private readonly AtomicFileWriter $writer,
+    ) {
+        parent::__construct();
+    }
+
+    protected function configure(): void
+    {
+        $this
+            ->addArgument('file', InputArgument::REQUIRED, 'Local path of the snapshot file to write; an existing file is replaced')
+            ->setHelp(<<<'HELP'
+                The <info>%command.name%</info> command records the routes of the running application as a
+                version 1 route snapshot, replacing the file in one step:
+
+                  <info>APP_ENV=prod php %command.full_name% baseline.json</info>
+
+                Run it in the same explicitly set environment as <info>change-guard:check</info>.
+                It exits 0 when the file is written and 2 on any error, leaving any previous file unchanged.
+                HELP);
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $file = $input->getArgument('file');
+        \assert(\is_string($file));
+        $errors = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+
+        try {
+            $snapshot = $this->collector->collect();
+        } catch (\Throwable $exception) {
+            $errors->writeln('<error>Error:</error> the current routes cannot be collected: '.ConsoleText::escape($exception->getMessage()));
+
+            return self::EXIT_ERROR;
+        }
+
+        try {
+            $json = $this->encoder->encode($snapshot);
+        } catch (\JsonException) {
+            $errors->writeln('<error>Error:</error> the current routes cannot be encoded: a route or alias name, path, alias target or controller identifier is not valid UTF-8.');
+
+            return self::EXIT_ERROR;
+        }
+
+        try {
+            $this->writer->write($file, $json);
+        } catch (FileOperationException $exception) {
+            $errors->writeln(\sprintf('<error>Error:</error> the snapshot file %s %s.', ConsoleText::quote($file), ConsoleText::escape($exception->reason())));
+
+            return self::EXIT_ERROR;
+        }
+
+        $output->writeln(\sprintf(
+            'Route snapshot written to %s: %d %s, %d %s.',
+            ConsoleText::quote($file),
+            \count($snapshot->routes),
+            1 === \count($snapshot->routes) ? 'route' : 'routes',
+            \count($snapshot->aliases),
+            1 === \count($snapshot->aliases) ? 'alias' : 'aliases',
+        ));
+
+        return self::EXIT_OK;
+    }
+}

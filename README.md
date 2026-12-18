@@ -6,7 +6,7 @@ Change Guard is an independent open-source developer tool designed to identify p
 
 ## Status
 
-Early development. The bundle boots in a Symfony kernel; it can capture a route snapshot (see [Route snapshot](#route-snapshot)) and compare a baseline snapshot with the current one (see [Route comparison](#route-comparison)) as services. No release exists yet; the snapshot and check commands are not implemented.
+Early development. The bundle provides two console commands: `change-guard:snapshot` records the application's routes as a snapshot file, and `change-guard:check` compares a baseline snapshot with the current routes (see [Commands](#commands)). No release exists yet.
 
 ## v0.1 scope
 
@@ -15,11 +15,11 @@ Early development. The bundle boots in a Symfony kernel; it can capture a route 
 - Report additions, removed route names and HTTP methods, changed paths and controller references.
 - Expose stable exit codes suitable for CI.
 
-Planned usage (not implemented yet):
+Usage:
 
 ```sh
-php bin/console change-guard:snapshot baseline.json
-php bin/console change-guard:check baseline.json
+APP_ENV=prod php bin/console change-guard:snapshot routes-baseline.json
+APP_ENV=prod php bin/console change-guard:check routes-baseline.json
 ```
 
 Target compatibility: PHP 8.4–8.6, Symfony 7.4 LTS and 8.x (8.0 at its floor, 8.1 and 8.2). Development targets PHP 8.6 and Symfony 8.2.
@@ -50,9 +50,83 @@ Known compatibility limits:
 
 The initial version does not analyze security policies, route matching equivalence, OpenAPI schemas, Messenger contracts or runtime behavior. It performs local analysis without a network service or AI dependency.
 
+## Commands
+
+The bundle requires FrameworkBundle with routing enabled: the commands read the application's `router` service. Without a `router` service or alias, the container fails to compile with a message naming that requirement.
+
+### Example
+
+```sh
+# On the target branch:
+APP_ENV=prod php bin/console change-guard:snapshot routes-baseline.json
+# On the change under review, in the same environment:
+APP_ENV=prod php bin/console change-guard:check routes-baseline.json
+```
+
+For a baseline with routes `product_show` (`GET /products/{id}`, aliased as `product_view`) and `product_delete` (`DELETE /products/{id}`), and a change that moves `product_show` to `/items/{id}`, removes `product_delete` and adds `product_create` (`POST /items`), the snapshot command prints:
+
+```text
+Route snapshot written to "routes-baseline.json": 2 routes, 1 alias.
+```
+
+and the check command prints, then exits 1:
+
+```text
+Route contract check of baseline "routes-baseline.json" against environment "prod"
+
+Findings:
+  [INFO] ROUTE_001 "product_create": Route added.
+      after: "/items"
+  [BREAKING] ROUTE_002 "product_delete": Name no longer resolves to a route.
+      before: "product_delete"
+  [WARNING] ROUTE_003 "product_show": Path changed.
+      before: "/products/{id}"
+      after: "/items/{id}"
+
+Limitations (not verified):
+  - Route precedence and shadowing are not compared.
+  - Host, schemes, requirements, condition, defaults and options are not compared.
+  - GET and HEAD are compared with the semantics of Symfony's default URL matchers; a custom matcher may differ.
+  - Findings describe changes between recorded route contracts, not runtime or matching equivalence.
+
+Summary: 1 breaking, 1 warning, 1 info, 0 notices.
+```
+
+Findings are listed in report order (see [Route comparison](#route-comparison)), each with its severity, rule, name and message, and its before and after values when it has them. Notices are grouped by code, with their count. The limitations and the summary are always printed. The same baseline and routes always give the same output.
+
+### Exit codes
+
+| Code | `change-guard:snapshot` | `change-guard:check` |
+| --- | --- | --- |
+| 0 | The snapshot file is written. | No finding is BREAKING (INFO, WARNING and notices are allowed). |
+| 1 | Not used. | At least one finding is BREAKING. |
+| 2 | The routes cannot be collected or encoded (for example a path that is not valid UTF-8), or the file cannot be written (for example a missing directory, a path that is a directory or a non-local path). | The baseline is missing, not a regular file, empty, larger than 16 MiB, not a local path, or refused by the decoder (invalid JSON, another format or version, unexpected shape), or the current routes cannot be collected. |
+
+Errors are written to standard error, and on exit 2 no report is printed. An error about a refused baseline names the offending location and the reason, never a value read from the file.
+
+### Files
+
+- Both commands accept only local paths, relative or absolute (a Windows drive letter such as `C:\` included). A path that starts with a scheme of two characters or more followed by `:`, such as `http://`, `phar://`, `php://` or `data:`, is refused, so the commands never open a network or archive stream. They make no network call.
+- The snapshot is written to a temporary file in the target directory, then renamed onto the target: on POSIX file systems a reader sees either the previous file or the complete new one. On any failure the temporary file is removed and a previous file at the path is left unchanged. An existing file is replaced; the new file gets the default permissions of a new file.
+- The baseline is read up to a cap of 16 MiB (`BaselineFileReader::MAX_BYTES`); a larger file is refused without being read further.
+
+### Same environment
+
+Routes can differ between environments (for example routes loaded only in `dev`). Run both commands with the same explicitly set `APP_ENV` (and the same configuration): a route registered only in the baseline's environment is reported as removed (`ROUTE_002`). The snapshot does not record the environment; the check prints the environment it runs in on its first line.
+
+### Trusted baseline in CI
+
+The check is only as trustworthy as its baseline. In CI, produce the baseline from the target branch (for example a checkout of `main` in the pipeline), never from a file that the change under review can add or modify: a change that edits its own baseline can hide its breaking changes. Do not run `change-guard:snapshot` on the change under review to make the baseline.
+
+### Output
+
+Route and alias names, paths, methods, controller identifiers, the file path and the environment are printed. Names, paths, before and after values, the file path and the environment are quoted like JSON strings, with a quote or backslash escaped. In them and in messages (such as `Method DELETE is no longer accepted.` or an error), control characters (C0, DEL, C1), Unicode format characters (such as bidirectional overrides) and line separators are printed as `\uXXXX`, and bytes that are not valid UTF-8 as `\xHH`. Console formatting tags are never interpreted, so every finding stays on its line. The output contains route names and paths, which may be internal (see the confidentiality note below): treat CI logs that hold it accordingly.
+
+HTTP method names are normalized (upper-cased, deduplicated and sorted) but not validated as HTTP tokens: any declared method string is recorded and compared as declared.
+
 ## Route snapshot
 
-The bundle registers private services in the `ChangeGuard\Routing\Snapshot` namespace: `RouteSnapshotCollector::collect()` reads the routes registered in the application's `router` service, and `RouteSnapshotJsonEncoder::encode()` turns the result into JSON. There is no public entry point yet: the console commands will use these services.
+The bundle registers private services in the `ChangeGuard\Routing\Snapshot` namespace: `RouteSnapshotCollector::collect()` reads the routes registered in the application's `router` service, and `RouteSnapshotJsonEncoder::encode()` turns the result into JSON. The `change-guard:snapshot` command writes that JSON to a file.
 
 Example for one route with an alias:
 
@@ -110,7 +184,7 @@ The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same
 
 ## Route comparison
 
-`RouteSnapshotJsonDecoder::decode()` reads a baseline snapshot and `RouteSnapshotComparator::compare()` compares it with the current snapshot. Both are private services in the bundle; the check command will use them. The result is a `RouteComparisonReport` (namespace `ChangeGuard\Routing\Comparison`) with findings, notices and the limits of the comparison.
+`RouteSnapshotJsonDecoder::decode()` reads a baseline snapshot and `RouteSnapshotComparator::compare()` compares it with the current snapshot. Both are private services in the bundle; the `change-guard:check` command uses them. The result is a `RouteComparisonReport` (namespace `ChangeGuard\Routing\Comparison`) with findings, notices and the limits of the comparison.
 
 **Strict baseline.** The decoder accepts only format `change-guard.routes` version `1` (an integer) with exactly the shape the encoder writes. A member name repeated in the same object (compared after JSON unescaping, so `"a"` and `"\u0061"` are the same name), a missing or unexpected field, a wrong type, a JSON list where an object is expected, a `not_captured` list other than version 1's, a method list that is empty, not upper-cased, unsorted or duplicated, a controller status other than the exact strings `known`, `absent` and `unsupported`, an unknown unsupported kind, an unsafe controller identifier, a name recorded as both a route and an alias, a `target_registered` that disagrees with the routes, or a precedence list that is not exactly the route names is refused with an `InvalidRouteSnapshotException`. Its message names the offending location and the reason, never the value. Route and alias names, and unexpected keys, appear in the location as JSON strings (such as `routes."product_show".methods.allowed`), so quotes and control characters cannot distort the message. A duplicate member is reported first, at the first repeated name in document order; another format or version is then reported at `format` or `version` before the rest of the shape is checked. No comparison runs on a refused baseline.
 
