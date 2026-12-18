@@ -20,8 +20,8 @@
 
 ## Run 2
 
-- Head: `869b69c`
-- Left: the review fixes are working-tree changes over `869b69c`, not committed or pushed, as the caller asked. No test makes the comparison or the rendering throw: `RouteSnapshotComparator` and `RouteComparisonRenderer` are final and no valid snapshot makes them fail, so that guard is checked by reading only. The `chmod` failure of a replaced file is not tested (tests run as root). This run's own record: Run 1's head corrected to the committed `238d099`.
+- Head: `1dd674e`
+- Left: validations ran on the working tree over `869b69c`, then the review fixes were committed as `2604fe9`, `5b4c9b9` and `1dd674e` and pushed. After the second review, the kept permission bits were narrowed to `0o777` (no setuid, setgid or sticky) and the README states that a refused `chmod` fails the snapshot. No test makes the comparison or the rendering throw: `RouteSnapshotComparator` and `RouteComparisonRenderer` are final and no valid snapshot makes them fail, so that guard is checked by reading only. The `chmod` failure of a replaced file is not tested (tests run as root). This run's own record: Run 1's head corrected to the committed `238d099`.
 
 | Task | Validation | Result |
 | ---- | ---------- | ------ |
