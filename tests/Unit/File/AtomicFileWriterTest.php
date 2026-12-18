@@ -148,6 +148,119 @@ final class AtomicFileWriterTest extends TestCase
         self::assertSame(0o600, fileperms($target) & 0o7777);
     }
 
+    public function testTemporaryFileIsPrivateBeforeAnyByteIsWritten(): void
+    {
+        $path = $this->directory.'/baseline.json';
+        file_put_contents($path, 'previous');
+        chmod($path, 0o600);
+        $modes = [];
+        $writer = new AtomicFileWriter(
+            static function (string $from, string $to) use (&$modes): bool {
+                clearstatcache(true, $from);
+                $modes['rename'] = fileperms($from) & 0o7777;
+
+                return rename($from, $to);
+            },
+            static function (string $temporary) use (&$modes): void {
+                clearstatcache(true, $temporary);
+                $modes['write'] = fileperms($temporary) & 0o7777;
+                $modes['size'] = filesize($temporary);
+            },
+        );
+
+        $this->withUmask(0o022, static fn () => $writer->write($path, 'SECRET'));
+
+        clearstatcache();
+        self::assertSame(['write' => 0o600, 'size' => 0, 'rename' => 0o600], $modes);
+        self::assertSame(0o600, fileperms($path) & 0o7777);
+        self::assertSame('SECRET', file_get_contents($path));
+    }
+
+    public function testNewFileGetsTheDefaultModeLessTheUmaskOnlyAfterItsContent(): void
+    {
+        $path = $this->directory.'/baseline.json';
+        $modes = [];
+        $writer = new AtomicFileWriter(
+            static function (string $from, string $to) use (&$modes): bool {
+                clearstatcache(true, $from);
+                $modes['rename'] = fileperms($from) & 0o7777;
+
+                return rename($from, $to);
+            },
+            static function (string $temporary) use (&$modes): void {
+                clearstatcache(true, $temporary);
+                $modes['write'] = fileperms($temporary) & 0o7777;
+            },
+        );
+
+        $this->withUmask(0o022, static fn () => $writer->write($path, 'new'));
+
+        clearstatcache();
+        self::assertSame(['write' => 0o600, 'rename' => 0o644], $modes);
+        self::assertSame(0o644, fileperms($path) & 0o7777);
+    }
+
+    public function testRefusesAFifo(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            self::markTestSkipped('posix_mkfifo() is not available.');
+        }
+        $path = $this->directory.'/baseline.json';
+        self::assertTrue(posix_mkfifo($path, 0o600));
+
+        $this->assertRefused($path, 'cannot be written: it is not a regular file');
+        clearstatcache();
+        self::assertSame('fifo', filetype($path));
+        self::assertSame(['baseline.json'], $this->listing());
+    }
+
+    public function testRefusesASocket(): void
+    {
+        $path = $this->directory.'/baseline.sock';
+        $server = @stream_socket_server('unix://'.$path);
+        if (false === $server) {
+            self::markTestSkipped('A Unix socket cannot be created here.');
+        }
+        try {
+            $this->assertRefused($path, 'cannot be written: it is not a regular file');
+            clearstatcache();
+            self::assertSame('socket', filetype($path));
+            self::assertSame(['baseline.sock'], $this->listing());
+        } finally {
+            fclose($server);
+        }
+    }
+
+    public function testReplacesASymbolicLinkToADirectoryAndLeavesTheDirectory(): void
+    {
+        $target = $this->directory.'/target';
+        mkdir($target);
+        file_put_contents($target.'/kept', 'kept');
+        $path = $this->directory.'/baseline.json';
+        symlink($target, $path);
+
+        (new AtomicFileWriter())->write($path, 'new');
+
+        clearstatcache();
+        self::assertFalse(is_link($path));
+        self::assertSame('new', file_get_contents($path));
+        self::assertSame(['kept'], array_values(array_diff((array) scandir($target), ['.', '..'])));
+        self::assertSame('kept', file_get_contents($target.'/kept'));
+    }
+
+    public function testReplacesABrokenSymbolicLink(): void
+    {
+        $path = $this->directory.'/baseline.json';
+        symlink($this->directory.'/missing', $path);
+
+        (new AtomicFileWriter())->write($path, 'new');
+
+        clearstatcache();
+        self::assertFalse(is_link($path));
+        self::assertSame('new', file_get_contents($path));
+        self::assertFileDoesNotExist($this->directory.'/missing');
+    }
+
     public function testTemporaryFileHoldsTheCompleteContentBeforeTheReplace(): void
     {
         $seen = null;
@@ -223,6 +336,16 @@ final class AtomicFileWriterTest extends TestCase
             self::assertSame($reason, $exception->reason());
             self::assertSame(\sprintf('The file "%s" %s.', $path, $reason), $exception->getMessage());
             self::assertStringNotContainsString('SECRET', $exception->getMessage());
+        }
+    }
+
+    private function withUmask(int $mask, \Closure $action): void
+    {
+        $previous = umask($mask);
+        try {
+            $action();
+        } finally {
+            umask($previous);
         }
     }
 

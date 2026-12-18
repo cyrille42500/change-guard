@@ -9,7 +9,7 @@ namespace ChangeGuard\File;
  */
 final class BaselineFileReader
 {
-    /** Largest accepted baseline, in bytes (16 MiB). */
+    /** Largest baseline, in bytes (16 MiB): change-guard:check reads no more and change-guard:snapshot writes no more. */
     public const int MAX_BYTES = 16 * 1024 * 1024;
 
     private const string OPERATION = 'cannot be read';

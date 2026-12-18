@@ -54,6 +54,18 @@ final class BaselineFileReaderTest extends TestCase
         $this->assertRefused($this->directory, 'cannot be read: it is not a regular file');
     }
 
+    public function testRefusesAFifoWithoutOpeningIt(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            self::markTestSkipped('posix_mkfifo() is not available.');
+        }
+        $path = $this->directory.'/baseline.json';
+        self::assertTrue(posix_mkfifo($path, 0o600));
+
+        // Opening a FIFO with no writer would block: the refusal must come first.
+        $this->assertRefused($path, 'cannot be read: it is not a regular file');
+    }
+
     public function testRefusesAnEmptyFile(): void
     {
         touch($this->directory.'/baseline.json');

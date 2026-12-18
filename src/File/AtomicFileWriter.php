@@ -15,12 +15,16 @@ final class AtomicFileWriter
     private readonly \Closure $rename;
 
     /**
-     * @param (\Closure(string, string): bool)|null $rename moves the temporary file onto the target; tests replace it
+     * @param (\Closure(string, string): bool)|null $rename      moves the temporary file onto the target; tests replace it
+     * @param (\Closure(string): void)|null         $beforeWrite called with the temporary file's path just before its
+     *                                                           content is written; tests observe it
      *
-     * @internal the $rename argument is for tests only
+     * @internal both arguments are for tests only
      */
-    public function __construct(?\Closure $rename = null)
-    {
+    public function __construct(
+        ?\Closure $rename = null,
+        private readonly ?\Closure $beforeWrite = null,
+    ) {
         $this->rename = $rename ?? rename(...);
     }
 
@@ -39,9 +43,21 @@ final class AtomicFileWriter
             if (!is_dir($directory)) {
                 throw new FileOperationException($path, self::OPERATION.(file_exists($directory) ? ': its parent is not a directory' : ': its directory does not exist'));
             }
-            if (is_dir($path)) {
+            // lstat() does not follow a symbolic link: the link itself is replaced, whatever it points to (a file, a
+            // directory or nothing), and its target is left untouched. Any other existing entry that is not a regular
+            // file (directory, FIFO, socket, device) is refused, so the write never replaces or opens it.
+            clearstatcache(true, $path);
+            $status = lstat($path);
+            $type = false === $status ? null : $status['mode'] & 0o170000;
+            if (0o040000 === $type) {
                 throw new FileOperationException($path, self::OPERATION.': it is a directory');
             }
+            if (null !== $type && 0o100000 !== $type && 0o120000 !== $type) {
+                throw new FileOperationException($path, self::OPERATION.': it is not a regular file');
+            }
+            // A replaced regular file keeps its read, write and execute bits (never setuid, setgid or sticky); a new
+            // file, or one replacing a symbolic link, gets the usual default of 0666 less the process umask.
+            $mode = false !== $status && 0o100000 === $type ? $status['mode'] & 0o777 : 0o666 & ~umask();
 
             // Same directory, so the rename stays on one file system and replaces the target atomically.
             $candidate = \sprintf('%s/.%s.%s.tmp', $directory, basename($path), bin2hex(random_bytes(8)));
@@ -50,7 +66,17 @@ final class AtomicFileWriter
                 throw new FileOperationException($path, self::OPERATION.': a temporary file cannot be created in its directory');
             }
             $temporary = $candidate;
+            // The file is created with the umask's mode, so it is made private while still empty: no byte of the
+            // content is ever readable beyond the owner before the final mode is set. chmod() is used rather than a
+            // temporary umask() because the umask is process-wide.
+            if (!chmod($temporary, 0o600)) {
+                fclose($handle);
+                throw new FileOperationException($path, self::OPERATION.': its permissions cannot be set');
+            }
 
+            if (null !== $this->beforeWrite) {
+                ($this->beforeWrite)($temporary);
+            }
             $written = fwrite($handle, $content);
             $flushed = fflush($handle);
             $closed = fclose($handle);
@@ -58,13 +84,8 @@ final class AtomicFileWriter
                 throw new FileOperationException($path, self::OPERATION.': the content cannot be written completely');
             }
 
-            // A replaced regular file keeps its read, write and execute bits (never setuid, setgid or sticky); a symbolic link is replaced, so its target's are not read.
-            clearstatcache(true, $path);
-            if (is_file($path) && !is_link($path)) {
-                $permissions = fileperms($path);
-                if (false === $permissions || !chmod($temporary, $permissions & 0o777)) {
-                    throw new FileOperationException($path, self::OPERATION.': its permissions cannot be kept');
-                }
+            if (!chmod($temporary, $mode)) {
+                throw new FileOperationException($path, self::OPERATION.': its permissions cannot be set');
             }
 
             if (!($this->rename)($temporary, $path)) {
