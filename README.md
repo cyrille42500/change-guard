@@ -38,6 +38,8 @@ Tested combinations, each verified by a job of the [CI matrix](.github/workflows
 | 8.6 | 8.1.* | highest |
 | 8.6 | 8.2.* | highest |
 
+A separate `Coverage (PHP 8.6 / Symfony 8.2)` job runs the tests with pcov on the highest dependencies of the Symfony 8.2 line, after a blocking `composer audit`, and adds the coverage summary to the job summary. A test that runs source code not listed in its `CoversClass` or `UsesClass` attributes fails that job; `composer test:coverage` runs the same locally with pcov or Xdebug.
+
 Other combinations allowed by `composer.json` are not verified.
 
 Known compatibility limits:
@@ -110,7 +112,7 @@ The output is UTF-8 JSON with unescaped slashes and a trailing newline; the same
 
 `RouteSnapshotJsonDecoder::decode()` reads a baseline snapshot and `RouteSnapshotComparator::compare()` compares it with the current snapshot. Both are private services in the bundle; the check command will use them. The result is a `RouteComparisonReport` (namespace `ChangeGuard\Routing\Comparison`) with findings, notices and the limits of the comparison.
 
-**Strict baseline.** The decoder accepts only format `change-guard.routes` version `1` (an integer) with exactly the shape the encoder writes. A missing or unexpected field, a wrong type, a JSON list where an object is expected, a `not_captured` list other than version 1's, a method list that is empty, not upper-cased, unsorted or duplicated, an unknown controller status or unsupported kind, an unsafe controller identifier, a name recorded as both a route and an alias, a `target_registered` that disagrees with the routes, or a precedence list that is not exactly the route names is refused with an `InvalidRouteSnapshotException`. Its message names the offending location and the reason, never the value. Route and alias names, and unexpected keys, appear in the location as JSON strings (such as `routes."product_show".methods.allowed`), so quotes and control characters cannot distort the message. Another format or version is reported at `format` or `version` before the rest of the shape is checked. No comparison runs on a refused baseline.
+**Strict baseline.** The decoder accepts only format `change-guard.routes` version `1` (an integer) with exactly the shape the encoder writes. A member name repeated in the same object (compared after JSON unescaping, so `"a"` and `"\u0061"` are the same name), a missing or unexpected field, a wrong type, a JSON list where an object is expected, a `not_captured` list other than version 1's, a method list that is empty, not upper-cased, unsorted or duplicated, a controller status other than the exact strings `known`, `absent` and `unsupported`, an unknown unsupported kind, an unsafe controller identifier, a name recorded as both a route and an alias, a `target_registered` that disagrees with the routes, or a precedence list that is not exactly the route names is refused with an `InvalidRouteSnapshotException`. Its message names the offending location and the reason, never the value. Route and alias names, and unexpected keys, appear in the location as JSON strings (such as `routes."product_show".methods.allowed`), so quotes and control characters cannot distort the message. A duplicate member is reported first, at the first repeated name in document order; another format or version is then reported at `format` or `version` before the rest of the shape is checked. No comparison runs on a refused baseline.
 
 | Rule | Severity | Reported when |
 | --- | --- | --- |
@@ -137,14 +139,12 @@ Changes the comparator cannot verify are reported as notices, never treated as c
 | Code | Reported when |
 | --- | --- |
 | `BASELINE_ALIAS_UNRESOLVED` | A baseline alias does not resolve in the baseline itself; it is not compared. |
-| `CURRENT_ALIAS_UNRESOLVED` | A name is an alias in the current snapshot but does not resolve (alongside its `ROUTE_002`). |
+| `CURRENT_ALIAS_UNRESOLVED` | An alias in the current snapshot does not resolve (missing target or cycle), once per alias, whether or not the baseline knew the name. A baseline name that resolved also gets its `ROUTE_002`; an alias that is new or already unresolved in the baseline gets no finding. |
 | `CONTROLLER_UNVERIFIABLE` | A controller is recorded as `unsupported` on either side. |
 
 ### Known limits
 
 Listed by `RouteComparisonReport::limitations()`: route precedence and shadowing, host, schemes, requirements, condition, defaults and options are not compared; GET/HEAD handling assumes Symfony's default matchers, so a custom matcher may differ; findings describe changes between recorded route contracts, not runtime or matching equivalence.
-
-Only names from the baseline are resolved, so an alias added in the current snapshot whose target does not resolve produces no notice.
 
 See the [v0.1 specification](docs/mvp.md) and [contribution guide](CONTRIBUTING.md).
 

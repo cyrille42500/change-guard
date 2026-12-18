@@ -37,3 +37,23 @@
 | 3.2 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotComparisonTest`) | green |
 | 3.3 | README strict-baseline paragraph (quoted locations, format and version first) and known limit on current-only aliases read against the code | matches |
 | 3.4 | `composer validate --strict`, `cs:check`, `phpstan`, `test` on PHP 8.6 / Symfony 8.2 at `686d33c`; Symfony 7.4 left to CI for this run | exit 0, 173 tests OK, PHPStan no errors |
+
+## Run 3
+
+- Head: `e5b2157`
+- Review fixes: the decoder refuses a member name repeated in one object at any depth, compared after JSON unescaping, through a byte scanner (`JsonDuplicateMemberDetector`) that runs once `json_decode()` has accepted the syntax; the first duplicate in document order is reported at its path (`routes."show".methods.restricted`, `aliases."view"`), with reason `is a duplicate member`. The controller status is dispatched with `match` (strict), so `true`, `0`, `null` or a list never pass as `known`. `CURRENT_ALIAS_UNRESOLVED` is emitted once for every unresolvable current alias, current-only and already-unresolved ones included, with no finding for names that never resolved in the baseline; `ROUTE_002` is unchanged. `AliasResolver` resolves every name of a snapshot in one pass that follows each alias once, kept per snapshot in a `WeakMap`, so resolution is O(routes + aliases). CI gained a `Coverage (PHP 8.6 / Symfony 8.2)` job (pcov, `composer audit --locked`, `composer test:coverage`, summary in `$GITHUB_STEP_SUMMARY`); README and CONTRIBUTING describe it.
+- Deviations: the coverage job pins every Symfony component to `8.2.*` the way the matrix does, rather than a bare `composer update`, so its name stays true once a later Symfony line ships. A duplicate location prints format keys bare, and route or alias names and other keys JSON-quoted, which matches how `keys()` reports locations.
+- Left: no coverage driver is available here, so the strict coverage metadata was checked by reading every test class and by listing the source classes each test file loads. Only the functional kernel tests load classes they do not declare (container compilation reflects on the service classes without running them), and that is left for the coverage job to confirm. PHP 8.4 / Symfony 7.4 is also left to CI.
+
+| Task | Validation | Result |
+| ---- | ---------- | ------ |
+| 1.1 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotTest`) | green |
+| 1.2 | Duplicate members (top-level, escaped `\u0076ersion`, unknown key with a quote, route name, escaped route name, route, methods, controller and alias keys, object in an array, first in document order, inner before outer) refused at their path with no value in the message; the scanner's own cases (strings holding `{`, `:`, `,`, `\"`, backslashes, numeric-looking names, values equal to keys, sibling objects, surrogate pairs), `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`, `JsonDuplicateMemberDetectorTest`) | green |
+| 1.3 | Controller status `true`, `false`, `0`, `1`, `null`, list, object, `KNOWN` refused at `routes."show".controller.status`; names and paths holding quotes, braces, colons and commas round-trip, `vendor/bin/phpunit` (`RouteSnapshotJsonDecoderTest`) | green |
+| 2.1 | Unchanged; `vendor/bin/phpunit` (`RouteSnapshotComparatorTest`) | green |
+| 2.2 | 5000-alias chain ending at a route, at a missing target and in a cycle back to its middle, every alias resolved in both orders; tails listed before and after a cycle; separate snapshots not mixed, `vendor/bin/phpunit` (`AliasResolverTest`) | green |
+| 2.3 | Current-only dangling and cyclic aliases (and a tail into a cycle) give only notices; an alias unresolved on both sides gives one notice per side and no finding; cyclic current alias also notices its loop partner, `vendor/bin/phpunit` (`RouteSnapshotComparatorTest`) | green |
+| 3.1 | Unchanged; `vendor/bin/phpunit` (`BundleBootTest`) | green |
+| 3.2 | `UsesClass(JsonDuplicateMemberDetector)` added to the functional comparison test; every test class read and its loaded source classes listed against its metadata, `vendor/bin/phpunit` (`RouteSnapshotComparisonTest`) | green; strict metadata not run with a driver |
+| 3.3 | README strict-baseline paragraph (duplicates, strict status), `CURRENT_ALIAS_UNRESOLVED` row, removed known limit on current-only aliases, coverage job paragraph; CONTRIBUTING `composer test:coverage` read against the code and `ci.yml` | matches |
+| 3.4 | `composer validate --strict`, `cs:check`, `phpstan`, `test`, `check` on PHP 8.6 / Symfony 8.2 (assert round 3) | exit 0, 226 tests OK, PHPStan no errors |

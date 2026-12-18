@@ -76,3 +76,46 @@ jobs:
 
       - name: Tests
         run: composer test
+
+  coverage:
+    name: Coverage (PHP 8.6 / Symfony 8.2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.6'
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install the highest dependencies on the Symfony 8.2 line
+        run: |
+          # Same pinning as the matrix, so the job name stays true when a newer Symfony line is released.
+          composer update --no-install --no-interaction --no-progress
+          pins=$(composer show --locked --name-only 'symfony/*' | grep -vE '^symfony/(polyfill-.*|.*-contracts)$' | sed "s|.*|--with=&:8.2.*|")
+          composer update --no-interaction --no-progress $pins
+          composer show 'symfony/*'
+
+      - name: Security audit
+        run: composer audit --locked
+
+      # phpunit.dist.xml fails risky tests and is strict about coverage metadata: a test that runs source code
+      # not listed in its CoversClass or UsesClass attributes fails this job.
+      - name: Tests with coverage
+        shell: bash
+        run: composer test:coverage | tee coverage.txt
+
+      - name: Coverage summary
+        shell: bash
+        run: |
+          {
+            echo '### Coverage (PHP 8.6 / Symfony 8.2)'
+            echo
+            echo '```text'
+            sed -n '/^Code Coverage Report/,$p' coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

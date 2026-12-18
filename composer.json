@@ -38,6 +38,7 @@
     },
     "scripts": {
         "test": "@php vendor/bin/phpunit",
+        "test:coverage": "@php vendor/bin/phpunit --coverage-text --colors=never",
         "phpstan": "@php vendor/bin/phpstan analyse --no-progress --memory-limit=512M",
         "cs:check": "@php vendor/bin/php-cs-fixer fix --dry-run --diff",
         "cs:fix": "@php vendor/bin/php-cs-fixer fix",
@@ -50,6 +51,7 @@
     },
     "scripts-descriptions": {
         "test": "Run the PHPUnit test suite.",
+        "test:coverage": "Run the PHPUnit test suite with a text coverage report (needs pcov or Xdebug).",
         "phpstan": "Run PHPStan static analysis at max level.",
         "cs:check": "Report coding-standard violations as a diff without changing files.",
         "cs:fix": "Fix coding-standard violations.",
