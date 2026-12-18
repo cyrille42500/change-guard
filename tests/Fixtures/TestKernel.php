@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace ChangeGuard\Tests\Fixtures;
 
 use ChangeGuard\ChangeGuardBundle;
+use ChangeGuard\Routing\Comparison\RouteSnapshotComparator;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotCollector;
+use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonDecoder;
 use ChangeGuard\Routing\Snapshot\RouteSnapshotJsonEncoder;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
@@ -75,6 +77,8 @@ final class TestKernel extends Kernel
         $services = $container->services();
         $services->alias('test.change_guard.route_snapshot_collector', RouteSnapshotCollector::class)->public();
         $services->alias('test.change_guard.route_snapshot_json_encoder', RouteSnapshotJsonEncoder::class)->public();
+        $services->alias('test.change_guard.route_snapshot_json_decoder', RouteSnapshotJsonDecoder::class)->public();
+        $services->alias('test.change_guard.route_snapshot_comparator', RouteSnapshotComparator::class)->public();
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void

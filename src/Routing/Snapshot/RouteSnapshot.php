@@ -21,9 +21,29 @@ final readonly class RouteSnapshot
      * @param array<array-key, RouteEntry> $routes
      * @param array<array-key, AliasEntry> $aliases
      * @param list<string>                 $precedence route names in matching order
+     *
+     * @throws \InvalidArgumentException when a name is both a route and an alias, an alias's `targetRegistered`
+     *                                   disagrees with the routes, or the precedence is not each route name once
      */
     public function __construct(array $routes, array $aliases, public array $precedence)
     {
+        foreach ($aliases as $name => $alias) {
+            if (\array_key_exists($name, $routes)) {
+                throw new \InvalidArgumentException(\sprintf('The name "%s" is both a route and an alias.', $name));
+            }
+            if ($alias->targetRegistered !== \array_key_exists($alias->target, $routes)) {
+                throw new \InvalidArgumentException(\sprintf('The alias "%s" records target_registered %s, which disagrees with the routes.', $name, $alias->targetRegistered ? 'true' : 'false'));
+            }
+        }
+
+        $expected = array_map(strval(...), array_keys($routes));
+        $actual = $precedence;
+        sort($expected, \SORT_STRING);
+        sort($actual, \SORT_STRING);
+        if ($expected !== $actual) {
+            throw new \InvalidArgumentException('The precedence must list every route name exactly once and nothing else.');
+        }
+
         $this->routes = self::sortByName($routes);
         $this->aliases = self::sortByName($aliases);
     }
