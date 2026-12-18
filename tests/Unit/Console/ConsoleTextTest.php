@@ -101,4 +101,30 @@ final class ConsoleTextTest extends TestCase
             self::assertSame(\sprintf('"\u%04x"', $codePoint), $formatter->format(ConsoleText::quote(mb_chr($codePoint, 'UTF-8'))));
         }
     }
+
+    public function testQuotesALongValidValueWithMemoryProportionalToIt(): void
+    {
+        $value = str_repeat("route_\"\n\u{202E}日", 64 * 1024); // 1 MiB
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $quoted = ConsoleText::quote($value);
+        $growth = memory_get_peak_usage() - $before;
+
+        self::assertSame('"'.str_repeat('route_\"\u000a\u202e日', 64 * 1024).'"', $quoted);
+        self::assertLessThan(8 * 1024 * 1024, $growth);
+    }
+
+    public function testEscapesALongInvalidUtf8ValueWithMemoryProportionalToIt(): void
+    {
+        $value = str_repeat("a\xFF\u{85}\xC3", 256 * 1024); // 1.25 MiB
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $escaped = ConsoleText::escape($value);
+        $growth = memory_get_peak_usage() - $before;
+
+        self::assertSame(str_repeat('a\xff\u0085\xc3', 256 * 1024), $escaped);
+        self::assertLessThan(16 * 1024 * 1024, $growth);
+    }
 }

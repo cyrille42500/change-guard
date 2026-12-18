@@ -11,11 +11,14 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  */
 final class ConsoleText
 {
-    /** One valid UTF-8 sequence, or else one byte (captured): it splits any string. */
-    private const string CHARACTER = '/(?:[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}|(.))/s';
+    /** A run of valid UTF-8 sequences, or else one invalid byte (captured): it splits any string without /u. */
+    private const string RUN = '/(?:[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2})++|(.)/s';
 
     /** Control (C0, DEL, C1), format (bidi, zero width) and line or paragraph separator characters. */
-    private const string UNSAFE = '/^[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]$/u';
+    private const string UNSAFE = '/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u';
+
+    /** The unsafe characters, double quote and backslash. */
+    private const string UNSAFE_OR_QUOTING = '/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}"\\\\]/u';
 
     /**
      * Quotes a name, path or value like a JSON string, so that it reads back unambiguously: backslash and double
@@ -36,21 +39,42 @@ final class ConsoleText
         return OutputFormatter::escape(self::neutralize($value, false));
     }
 
+    /**
+     * Only the characters to escape are matched, so memory stays proportional to the value.
+     */
     private static function neutralize(string $value, bool $quoted): string
     {
-        preg_match_all(self::CHARACTER, $value, $characters, \PREG_SET_ORDER);
-        $neutralized = '';
-        foreach ($characters as $match) {
-            $character = $match[0];
-            $neutralized .= match (true) {
-                isset($match[1]) => \sprintf('\\x%02x', \ord($character)),
-                $quoted && ('"' === $character || '\\' === $character) => '\\'.$character,
-                1 === preg_match(self::UNSAFE, $character) => self::unicodeEscape($character),
-                default => $character,
-            };
+        if (1 === preg_match('//u', $value)) {
+            return self::neutralizeValid($value, $quoted);
         }
 
-        return $neutralized;
+        return self::replace(self::RUN, static fn (array $match): string => isset($match[1])
+            ? \sprintf('\\x%02x', \ord($match[1]))
+            : self::neutralizeValid($match[0], $quoted), $value);
+    }
+
+    /**
+     * @param string $value valid UTF-8
+     */
+    private static function neutralizeValid(string $value, bool $quoted): string
+    {
+        return self::replace($quoted ? self::UNSAFE_OR_QUOTING : self::UNSAFE, static fn (array $match): string => match ($match[0]) {
+            '"', '\\' => '\\'.$match[0],
+            default => self::unicodeEscape($match[0]),
+        }, $value);
+    }
+
+    /**
+     * @param callable(array<array-key, string>): string $callback
+     */
+    private static function replace(string $pattern, callable $callback, string $value): string
+    {
+        $replaced = preg_replace_callback($pattern, $callback, $value);
+        if (null === $replaced) {
+            throw new \RuntimeException('Text cannot be escaped: '.preg_last_error_msg());
+        }
+
+        return $replaced;
     }
 
     /**
