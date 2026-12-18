@@ -61,14 +61,20 @@ final class AtomicFileWriter
 
             // Same directory, so the rename stays on one file system and replaces the target atomically.
             $candidate = \sprintf('%s/.%s.%s.tmp', $directory, basename($path), bin2hex(random_bytes(8)));
-            $handle = fopen($candidate, 'xb');
+            // A private umask while creating it, so the file is never more open than 0600, even before chmod():
+            // another user cannot open it in the instant between its creation and its first byte.
+            $umask = umask(0o077);
+            try {
+                $handle = fopen($candidate, 'xb');
+            } finally {
+                umask($umask);
+            }
             if (false === $handle) {
                 throw new FileOperationException($path, self::OPERATION.': a temporary file cannot be created in its directory');
             }
             $temporary = $candidate;
-            // The file is created with the umask's mode, so it is made private while still empty: no byte of the
-            // content is ever readable beyond the owner before the final mode is set. chmod() is used rather than a
-            // temporary umask() because the umask is process-wide.
+            // chmod() as well, in case the file system ignores the umask: still empty, so no byte is ever readable
+            // beyond the owner before the final mode is set.
             if (!chmod($temporary, 0o600)) {
                 fclose($handle);
                 throw new FileOperationException($path, self::OPERATION.': its permissions cannot be set');
