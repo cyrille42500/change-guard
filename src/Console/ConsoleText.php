@@ -26,7 +26,16 @@ final class ConsoleText
      */
     public static function quote(string $value): string
     {
-        return OutputFormatter::escape('"'.self::neutralize($value, true).'"');
+        return self::escapeTags('"'.self::neutralize($value, true).'"');
+    }
+
+    /**
+     * Escapes every `<` and `>`, also after a backslash, which `OutputFormatter::escape()` leaves unescaped before
+     * symfony/console 7.4.24 and 8.0.x, so that the text displays the same on every supported version.
+     */
+    private static function escapeTags(string $text): string
+    {
+        return OutputFormatter::escapeTrailingBackslash(str_replace(['<', '>'], ['\\<', '\\>'], $text));
     }
 
     /**
@@ -36,7 +45,7 @@ final class ConsoleText
      */
     public static function escape(string $value): string
     {
-        return OutputFormatter::escape(self::neutralize($value, false));
+        return self::escapeTags(self::neutralize($value, false));
     }
 
     /**

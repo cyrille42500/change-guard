@@ -67,6 +67,7 @@ final class ConsoleTextTest extends TestCase
         yield 'plain' => ['Path changed.', 'Path changed.'];
         yield 'JSON-quoted location kept' => ['routes."a\u000a".methods', 'routes."a\u000a".methods'];
         yield 'console tags' => ['<error>x</> <info>', '<error>x</> <info>'];
+        yield 'backslash before a tag' => ['a\\<b> c', 'a\\<b> c'];
         yield 'trailing backslash' => ['a\\', 'a\\'];
         yield 'line breaks and ANSI' => ["a\n\r\e[31m", 'a\u000a\u000d\u001b[31m'];
         yield 'DEL, C1 and bidi' => ["\x7F\u{85}\u{202E}", '\u007f\u0085\u202e'];
